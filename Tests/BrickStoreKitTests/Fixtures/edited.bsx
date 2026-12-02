@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BrickStoreXML>
+ <Inventory Currency="USD" BrickLinkChangelogId="464939">
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>5</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>100</Qty>
+   <Price>0.150</Price>
+   <Condition>N</Condition>
+   <Bulk>10</Bulk>
+   <Sale>15</Sale>
+   <Cost>0.050</Cost>
+   <Comments>changed</Comments>
+   <Remarks>Bin A-12 &lt;top&gt;</Remarks>
+   <LotID>123456789</LotID>
+   <TQ1>50</TQ1>
+   <TP1>0.110</TP1>
+   <TQ2>100</TQ2>
+   <TP2>0.100</TP2>
+   <TQ3>500</TQ3>
+   <TP3>0.090</TP3>
+   <TotalWeight>250.0000</TotalWeight>
+   <MarkerText>note</MarkerText>
+   <DifferenceBaseValues Qty="120" Price="0.125" Comments="Größe &amp; Farbe &lt;b&gt;bold&lt;/b&gt; 🧱" TotalWeight="300.0000"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>11</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Black</ColorName>
+   <CategoryID>5</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>3</Qty>
+   <Price>1.500</Price>
+   <Condition>N</Condition>
+   <Reserved>someBuyer</Reserved>
+   <DifferenceBaseValues Condition="U" Retain="Y" Stockroom="B"/>
+  </Item>
+  <Item>
+   <ItemID>75192-1</ItemID>
+   <ItemTypeID>S</ItemTypeID>
+   <ColorID>0</ColorID>
+   <ItemName>Millennium Falcon - UCS {2nd edition}</ItemName>
+   <ItemTypeName>Set</ItemTypeName>
+   <ColorName>(Not Applicable)</ColorName>
+   <CategoryID>65</CategoryID>
+   <CategoryName>Star Wars</CategoryName>
+   <Status>X</Status>
+   <Qty>1</Qty>
+   <Price>849.990</Price>
+   <Condition>U</Condition>
+   <SubCondition>I</SubCondition>
+   <Sale>-20</Sale>
+   <LotID>42</LotID>
+   <Stockroom>C</Stockroom>
+   <DifferenceBaseValues Status="I" SubCondition="C" Sale="0"/>
+  </Item>
+  <Item>
+   <ItemID>sw0001a</ItemID>
+   <ItemTypeID>M</ItemTypeID>
+   <ColorID>0</ColorID>
+   <ItemName>Battle Droid - Tan, Angled Arms, 1 x 2 Plate on Back</ItemName>
+   <ItemTypeName>Minifigure</ItemTypeName>
+   <ColorName>(Not Applicable)</ColorName>
+   <CategoryID>65</CategoryID>
+   <CategoryName>Star Wars</CategoryName>
+   <Status>I</Status>
+   <Qty>2</Qty>
+   <Price>12.000</Price>
+   <Condition>N</Condition>
+   <SubCondition>M</SubCondition>
+  </Item>
+  <Item>
+   <ItemID>zzz-not-a-part</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName></ItemName>
+   <ItemTypeName></ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>0</CategoryID>
+   <CategoryName></CategoryName>
+   <Status>I</Status>
+   <Qty>7</Qty>
+   <Price>2.000</Price>
+   <Condition>N</Condition>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>9999</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName></ColorName>
+   <CategoryID>5</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>4</Qty>
+   <Price>0.500</Price>
+   <Condition>N</Condition>
+  </Item>
+  <Item>
+   <ItemID>3003</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>1</ColorID>
+   <ItemName>Brick 2 x 2</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>White</ColorName>
+   <CategoryID>5</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>0</Qty>
+   <Price>0.000</Price>
+   <Condition>N</Condition>
+  </Item>
+  <Item>
+   <ItemID>3020</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>7</ColorID>
+   <ItemName>Plate 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Blue</ColorName>
+   <CategoryID>26</CategoryID>
+   <CategoryName>Plate</CategoryName>
+   <Status>E</Status>
+   <Qty>8</Qty>
+   <Price>0.200</Price>
+   <Condition>N</Condition>
+   <Remarks>new lot</Remarks>
+  </Item>
+ </Inventory>
+ <GuiState Application="BrickStore" Version="2">
+  <ColumnLayout Compressed="1"><![CDATA[AAABa3icNc/JDcJADIVhm30n7DsJYRFHuCHRACXAjSNlUC5dgI38j/SkT8+eKHM9Ps4iUrQcLPq1o4ZM4ly8ddxj7Y+S42MpO06WiuNtqdLUNFAHDR/dLE0NtECbUQd0+U4CeoyGYOR4WcZgwvKUnRnNnGZBs6RZgTVIQQY2YMv1Hc3A8bQUNNDnXbnG/+7lB8DZEpc=]]></ColumnLayout>
+  <SortFilterState Compressed="1"><![CDATA[AAAANHicY2BgYAl2Cw5hANKM/xlAgIMBAhiBmAmImUFyQMwKxGxAzA4AZLkCbQ==]]></SortFilterState>
+ </GuiState>
+</BrickStoreXML>

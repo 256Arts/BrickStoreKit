@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BrickStoreXML>
+ <Inventory Currency="EUR" BrickLinkChangelogId="464939">
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>5</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>10</Qty>
+   <Price>0.200</Price>
+   <Condition>N</Condition>
+   <MarkerText>sold out soon</MarkerText>
+   <MarkerColor>#ff8000</MarkerColor>
+   <DateAdded>2024-03-05T14:30:00Z</DateAdded>
+   <DateLastSold>2025-01-02T01:04:05Z</DateLastSold>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>11</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Black</ColorName>
+   <CategoryID>5</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>7</Qty>
+   <Price>0.300</Price>
+   <Condition>U</Condition>
+   <TotalWeight>21.0000</TotalWeight>
+   <DifferenceBaseValues ItemID="3003" ColorID="1" Qty="3" Price="0.250" Condition="N" TQ1="10" TP1="0.200" Retain="Y" Stockroom="A" TotalWeight="6.0000"/>
+  </Item>
+ </Inventory>
+ <GuiState Application="BrickStore" Version="2">
+  <ColumnLayout Compressed="1"><![CDATA[AAABa3icNc/JDcJADIVhm30n7DsJYRFHuCHRACXAjSNlUC5dgI38j/SkT8+eKHM9Ps4iUrQcLPq1o4ZM4ly8ddxj7Y+S42MpO06WiuNtqdLUNFAHDR/dLE0NtECbUQd0+U4CeoyGYOR4WcZgwvKUnRnNnGZBs6RZgTVIQQY2YMv1Hc3A8bQUNNDnXbnG/+7lB8DZEpc=]]></ColumnLayout>
+  <SortFilterState Compressed="1"><![CDATA[AAAAHHicY2BgYAl2Cw5hANKM/xlAgIkBAhgBK/ACTA==]]></SortFilterState>
+ </GuiState>
+</BrickStoreXML>

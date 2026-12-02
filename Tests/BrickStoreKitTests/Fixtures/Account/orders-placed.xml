@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ORDERS>
+   <!-- Synthetic in the recorded layout: the account had no placed orders (BrickLink answered 302 to orderExcel.asp?error=EOF&...). -->
+   <ORDER>
+      <ORDERID>20999999</ORDERID>
+      <ORDERDATE>10/3/2026</ORDERDATE>
+      <SELLER>Brick Shop</SELLER>
+      <ORDERSHIPPING>5.00</ORDERSHIPPING>
+      <ORDERTOTAL>36.25</ORDERTOTAL>
+      <BASECURRENCYCODE>USD</BASECURRENCYCODE>
+      <BASEGRANDTOTAL>41.25</BASEGRANDTOTAL>
+      <PAYCURRENCYCODE>CAD</PAYCURRENCYCODE>
+      <ORDERLOTS>1</ORDERLOTS>
+      <ORDERITEMS>25</ORDERITEMS>
+      <ORDERSTATUS>Received</ORDERSTATUS>
+      <PAYMENTTYPE>PayPal (Onsite)</PAYMENTTYPE>
+      <LOCATION>USA, Texas</LOCATION>
+      <ITEM>
+         <ORDERBATCH>1</ORDERBATCH>
+         <CATEGORY>5</CATEGORY>
+         <COLOR>1</COLOR>
+         <PRICE>0.250</PRICE>
+         <QTY>25</QTY>
+         <CONDITION>N</CONDITION>
+         <ITEMTYPE>P</ITEMTYPE>
+         <ITEMID>3001</ITEMID>
+      </ITEM>
+   </ORDER>
+</ORDERS>

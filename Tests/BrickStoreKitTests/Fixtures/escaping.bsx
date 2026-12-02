@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BrickStoreXML>
+ <Inventory Currency="USD" BrickLinkChangelogId="464939">
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>5</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>1</Qty>
+   <Price>0.000</Price>
+   <Condition>N</Condition>
+   <Comments>new</Comments>
+   <Remarks>y</Remarks>
+   <DifferenceBaseValues Comments="a&quot;b'c&#9;d&#13;&#10;e&#10;f]]&gt;g" Remarks="x"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>5</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>1</Qty>
+   <Price>0.000</Price>
+   <Condition>N</Condition>
+   <Comments>a&quot;b'c	d
+e
+f]]&gt;g &lt;&amp;&gt;</Comments>
+   <Remarks>x</Remarks>
+  </Item>
+ </Inventory>
+ <GuiState Application="BrickStore" Version="2">
+  <ColumnLayout Compressed="1"><![CDATA[AAABa3icNc/JDcJADIVhm30n7DsJYRFHuCHRACXAjSNlUC5dgI38j/SkT8+eKHM9Ps4iUrQcLPq1o4ZM4ly8ddxj7Y+S42MpO06WiuNtqdLUNFAHDR/dLE0NtECbUQd0+U4CeoyGYOR4WcZgwvKUnRnNnGZBs6RZgTVIQQY2YMv1Hc3A8bQUNNDnXbnG/+7lB8DZEpc=]]></ColumnLayout>
+  <SortFilterState Compressed="1"><![CDATA[AAAAHHicY2BgYAl2Cw5hANKM/xlAgIkBAhgBK/ACTA==]]></SortFilterState>
+ </GuiState>
+</BrickStoreXML>

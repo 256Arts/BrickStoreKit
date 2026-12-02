@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE BrickStockXML>
+<BrickStockXML>
+<Inventory BrickLinkChangelogId="8000">
+<Item>
+<ItemID>bb975</ItemID>
+<ItemTypeID>P</ItemTypeID>
+<ColorID>112</ColorID>
+<ItemName>Old name</ItemName>
+<ColorName>Old color</ColorName>
+<Qty>5</Qty>
+<Price>1.25</Price>
+<Condition>U</Condition>
+<Status>X</Status>
+<OrigQty>8</OrigQty>
+<OrigPrice>1.5</OrigPrice>
+<Retain>Y</Retain>
+<Stockroom/>
+</Item>
+<Item>
+<ItemID>3001</ItemID>
+<ItemTypeID>P</ItemTypeID>
+<ColorID>5</ColorID>
+<Qty>2</Qty>
+<Price>0.1</Price>
+<Condition>N</Condition>
+<TotalWeight>5</TotalWeight>
+</Item>
+</Inventory>
+<GuiState Application="OtherApp" Version="7"><Foo bar="1">text</Foo></GuiState>
+</BrickStockXML>
+trailing garbage
