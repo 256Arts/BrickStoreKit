@@ -14,10 +14,12 @@ extension BrickLink {
             case minorUnit = "cent"
             /// A round step for the price's magnitude: a tenth of its decade, half its decade from 5 (0.12, 3.50, 27, 65).
             case roundNumber
-            /// One minor unit below a round step (0.49, 3.49, 64.99).
-            case endingInNine
             /// The nearest number ending in 4 or 9 at the price's scale (0.24, 3.90, 29, 1,240).
             case endingInFourOrNine
+            /// The nearest number ending in 5 or 0 at the price's scale (0.25, 3.90, 30, 1,255).
+            case endingInFiveOrZero
+            /// One minor unit below a round step (0.49, 3.49, 64.99).
+            case endingInNine
 
             /// The largest relative change a pattern may make before falling back to the nearest minor unit.
             public static let maximumChange = 0.10
@@ -39,6 +41,9 @@ extension BrickLink {
                     // A step of one minor unit would leave the price unchanged.
                     let step = max(10 * minor, Self.step(for: value, minor: minor))
                     candidate = max(1, ((value + minor) / step).rounded()) * step - minor
+                case .endingInFiveOrZero:
+                    let unit = Self.fourOrNineUnit(for: value, minor: minor, digits: digits)
+                    candidate = max(5, (value / unit / 5).rounded() * 5) * unit
                 case .endingInFourOrNine:
                     let unit = Self.fourOrNineUnit(for: value, minor: minor, digits: digits)
                     candidate = max(4, (((value / unit) + 1) / 5).rounded() * 5 - 1) * unit

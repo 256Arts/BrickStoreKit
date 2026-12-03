@@ -64,6 +64,13 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
         #expect(near(round(.endingInNine, 0.07), 0.07)) // 0.09 is more than 10% off
     }
 
+    @Test func endingInFiveOrZero() {
+        #expect(near(round(.endingInFiveOrZero, 0.27), 0.25))
+        #expect(near(round(.endingInFiveOrZero, 3.8), 4.0))
+        #expect(near(round(.endingInFiveOrZero, 27), 25))
+        #expect(near(round(.endingInFiveOrZero, 1252), 1250))
+    }
+
     @Test func endingInFourOrNine() {
         #expect(near(round(.endingInFourOrNine, 0.26), 0.24))
         #expect(near(round(.endingInFourOrNine, 3.8), 3.9))
