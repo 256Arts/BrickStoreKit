@@ -98,14 +98,18 @@ extension BrickLink {
         public var rounding: Rounding
         /// The lowest price suggested, in the inventory's currency; 0 for none.
         public var minimumPrice: Double
+        /// Leaves lots that have a comment out of suggested prices and the market check.
+        public var excludesCommentedLots: Bool
 
         public init(time: PriceGuide.Time = .pastSix, price: PriceGuide.PriceType = .quantityAverage, adjustment: Double = 0,
-                    rounding: Rounding = .minorUnit, minimumPrice: Double = 0) {
+                    rounding: Rounding = .minorUnit, minimumPrice: Double = 0,
+                    excludesCommentedLots: Bool = false) {
             self.time = time
             self.price = price
             self.adjustment = adjustment
             self.rounding = rounding
             self.minimumPrice = minimumPrice
+            self.excludesCommentedLots = excludesCommentedLots
         }
 
         /// The price guide value (USD) for `condition`: the strategy's period, else the other one; `nil` without data.
@@ -133,7 +137,7 @@ extension BrickLink {
         public func suggestedPrices(for lots: some Sequence<Lot>, guides: [PriceGuide.Key: PriceGuide], vatType: VatType = .excluded,
                                     currencyRate: Double, currencyCode: String) -> [Lot.ID: Double] {
             var result: [Lot.ID: Double] = [:]
-            for lot in lots {
+            for lot in lots where !(excludesCommentedLots && !lot.comments.isEmpty) {
                 guard let key = lot.priceGuideKey(vatType: vatType),
                       let price = price(from: guides[key], condition: lot.condition, currencyRate: currencyRate,
                                           currencyCode: currencyCode) else { continue }
@@ -162,7 +166,7 @@ extension BrickLink {
         /// Checks lots that are for sale (not excluded) and have an item. `threshold` is in percent of the suggestion.
         public init(lots: some Sequence<Lot>, guides: [PriceGuide.Key: PriceGuide], strategy: PricingStrategy,
                     vatType: VatType = .excluded, currencyRate: Double, currencyCode: String, threshold: Double) {
-            for lot in lots where lot.status != .exclude {
+            for lot in lots where lot.status != .exclude && !(strategy.excludesCommentedLots && !lot.comments.isEmpty) {
                 guard let key = lot.priceGuideKey(vatType: vatType) else { continue }
                 let guide = guides[key]
                 if guide == nil { uncheckedLots += 1 }
