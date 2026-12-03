@@ -22,6 +22,7 @@ extension InventoryID: LosslessStringConvertible {
         case let .brickLink(.order(id)): "bricklink:order:\(id)"
         case let .brickLink(.cart(sellerID)): "bricklink:cart:\(sellerID)"
         case let .brickLink(.wantedList(id)): "bricklink:wantedlist:\(id)"
+        case .brickLink(.allWantedLists): "bricklink:wantedlists"
         }
     }
 
@@ -37,6 +38,8 @@ extension InventoryID: LosslessStringConvertible {
             self = .recent(uuid)
         case ("bricklink", 2) where parts[1] == "store":
             self = .brickLink(.store)
+        case ("bricklink", 2) where parts[1] == "wantedlists":
+            self = .brickLink(.allWantedLists)
         case ("bricklink", 3):
             switch parts[1] {
             case "order" where !parts[2].isEmpty: self = .brickLink(.order(parts[2]))
@@ -57,6 +60,8 @@ extension BrickLink {
         case order(String)
         case cart(sellerID: Int)
         case wantedList(Int)
+        /// Every wanted list's lots in one inventory (lots of the same item are kept apart, one per list).
+        case allWantedLists
 
         /// The working copy's file name.
         var fileName: String {
@@ -65,6 +70,7 @@ extension BrickLink {
             case let .order(id): "order-\(id.filter { $0.isLetter || $0.isNumber }).bsx"
             case let .cart(sellerID): "cart-\(sellerID).bsx"
             case let .wantedList(id): "wantedlist-\(id).bsx"
+            case .allWantedLists: "wantedlists.bsx"
             }
         }
 
@@ -75,6 +81,7 @@ extension BrickLink {
             case let .order(id): WebPage.order(id)
             case let .cart(sellerID): WebPage.cart(sellerID: sellerID)
             case let .wantedList(id): WebPage.wantedList(id)
+            case .allWantedLists: URL(string: "https://www.bricklink.com/v2/wanted/list.page")!
             }
         }
     }

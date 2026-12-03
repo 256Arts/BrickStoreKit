@@ -227,11 +227,11 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         #expect(lists[2].filled == 0)
         #expect(lists[3].itemLeftCount == 0)
 
-        // MAXPRICE -1 is "no maximum"; CONDITION X ("any") reads as used, and uploads omit it like upstream.
+        // MAXPRICE -1 is "no maximum"; CONDITION X is "any" (not used), and uploads omit it.
         let wanted = try BrickLink.importXML(accountFixture("wantedlist.xml"), source: .wanted, database: nil)
         #expect(wanted.lots.map(\.quantity) == [2, 2, 2, 20])
         #expect(wanted.lots.map(\.price) == [0, 0, 0, 0.1])
-        #expect(wanted.lots.map(\.condition) == [.used, .used, .used, .new])
+        #expect(wanted.lots.map(\.condition) == [.any, .any, .any, .new])
         #expect(wanted.lots[3].remarks == "for <castle>")
     }
 

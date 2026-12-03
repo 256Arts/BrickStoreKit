@@ -245,7 +245,7 @@ extension BrickLink.Status {
 
 extension BrickLink.Condition {
     /// `new`, `used`.
-    public var actionValue: String { self == .new ? "new" : "used" }
+    public var actionValue: String { switch self { case .new: "new"; case .used: "used"; case .any: "any" } }
 
     public init?(actionValue: String) {
         guard let value = Self.allCases.first(where: { $0.actionValue.caseInsensitiveCompare(actionValue) == .orderedSame }) else { return nil }

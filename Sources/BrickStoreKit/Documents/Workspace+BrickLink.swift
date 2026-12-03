@@ -26,6 +26,8 @@ extension Workspace {
             return account.carts.value?.first { $0.sellerID == sellerID }?.title ?? String(localized: "Cart")
         case let .wantedList(id):
             return account.wantedLists.value?.first { $0.id == id }?.title ?? String(localized: "Wanted List")
+        case .allWantedLists:
+            return String(localized: "All Wanted Lists")
         }
     }
 
@@ -36,7 +38,7 @@ extension Workspace {
         case .store: .store
         case let .order(id): account.orders.value?.first { $0.id == id }?.kind == .received ? .store : .purchase
         case .cart: .purchase
-        case .wantedList: .build
+        case .wantedList, .allWantedLists: .build
         }
     }
 
@@ -180,6 +182,15 @@ extension Workspace {
             if list == nil { list = try await account.updateWantedLists().first { $0.id == id } }
             guard let list else { throw BrickLink.AccountError.notFound(String(localized: "This wanted list")) }
             return (try await account.inventory(for: list).inventory, list.title)
+        case .allWantedLists:
+            let lists = try await account.updateWantedLists()
+            var all = BrickLink.Inventory(lots: [], currencyCode: "USD")
+            for list in lists {
+                let inventory = try await account.inventory(for: list).inventory
+                all.currencyCode = inventory.currencyCode
+                all.lots += inventory.lots
+            }
+            return (all, String(localized: "All Wanted Lists"))
         }
     }
 

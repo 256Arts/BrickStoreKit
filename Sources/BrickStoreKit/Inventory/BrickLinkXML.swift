@@ -81,6 +81,8 @@ extension BrickLink {
         var hasWantedFields = false
         for element in root.elements where element.name == "ITEM" {
             var lot = Lot()
+            // A wanted list item without a condition takes any.
+            if source == .wanted { lot.condition = .any }
             var inc = Incomplete()
             inc.colorID = 0
             inc.categoryID = 0
@@ -112,7 +114,7 @@ extension BrickLink {
                 case "BUYERUSERNAME": lot.reserved = v
                 case "MYWEIGHT": lot.customWeight = finite(v.double)
                 case "MYCOST": lot.cost = finite(v.double)
-                case "CONDITION": lot.condition = v == "N" ? .new : .used
+                case "CONDITION": lot.condition = v == "N" ? .new : (v == "U" || !wanted) ? .used : .any
                 case "SUBCONDITION":
                     lot.subCondition = switch v { case "C": .complete; case "I": .incomplete; case "M", "S": .sealed; default: .none }
                 case "STOCKROOM": if v == "Y", lot.stockroom == .none { lot.stockroom = .a }
@@ -231,7 +233,7 @@ extension Collection<BrickLink.Lot> {
             if lot.have != 0 { xml.textElement("QTYFILLED", String(lot.have)) }
             if !fuzzyIsNull(lot.price) { xml.textElement("MAXPRICE", currency(lot.price)) }
             if !lot.remarks.isEmpty { xml.textElement("REMARKS", escapeLtGt(lot.remarks, true)) }
-            if lot.condition == .new { xml.textElement("CONDITION", "N") }
+            if lot.condition != .any { xml.textElement("CONDITION", lot.condition == .new ? "N" : "U") }
             if let wantedListID, !wantedListID.isEmpty { xml.textElement("WANTEDLISTID", wantedListID) }
             xml.endElement()
             return xml.output

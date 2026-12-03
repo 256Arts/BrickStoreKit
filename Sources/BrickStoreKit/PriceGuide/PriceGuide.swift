@@ -95,17 +95,17 @@ extension BrickLink {
                 get {
                     switch (time, condition) {
                     case (.pastSix, .new): pastSixNew
-                    case (.pastSix, .used): pastSixUsed
+                    case (.pastSix, .used), (.pastSix, .any): pastSixUsed
                     case (.current, .new): currentNew
-                    case (.current, .used): currentUsed
+                    case (.current, .used), (.current, .any): currentUsed
                     }
                 }
                 set {
                     switch (time, condition) {
                     case (.pastSix, .new): pastSixNew = newValue
-                    case (.pastSix, .used): pastSixUsed = newValue
+                    case (.pastSix, .used), (.pastSix, .any): pastSixUsed = newValue
                     case (.current, .new): currentNew = newValue
-                    case (.current, .used): currentUsed = newValue
+                    case (.current, .used), (.current, .any): currentUsed = newValue
                     }
                 }
             }

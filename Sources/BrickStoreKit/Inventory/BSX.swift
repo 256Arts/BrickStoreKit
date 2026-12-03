@@ -175,7 +175,7 @@ enum BSXField {
         case "Reserved": lot.reserved = v
         case "TotalWeight": pending.totalWeight = v.double
         case "Cost": lot.cost = finite(v.double)
-        case "Condition": lot.condition = v == "N" ? .new : .used
+        case "Condition": lot.condition = v == "N" ? .new : v == "X" ? .any : .used
         case "SubCondition":
             // 'M' for sealed is historic: BrickLink called it 'MISB'.
             lot.subCondition = switch v { case "C": .complete; case "I": .incomplete; case "M": .sealed; default: .none }
@@ -246,7 +246,7 @@ extension BrickLink.Inventory {
             field("Qty", \.quantity, int)
             field("Have", \.have, int, default: 0) // BrickStore Swift only; the desktop app skips it
             field("Price", \.price, currency)
-            field("Condition", \.condition, { $0 == .new ? "N" : "U" })
+            field("Condition", \.condition, { switch $0 { case .new: "N"; case .used: "U"; case .any: "X" } })
             field("SubCondition", \.subCondition, {
                 switch $0 { case .incomplete: "I"; case .complete: "C"; case .sealed: "M"; case .none: "N" }
             }, default: BrickLink.SubCondition.none)
