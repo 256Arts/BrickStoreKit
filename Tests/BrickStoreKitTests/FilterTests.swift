@@ -28,6 +28,42 @@ private func ids(_ query: String) -> [String] {
     inventory.rows(matching: BrickLink.Filter.parse(query)).map(\.lot.itemID)
 }
 
+@Suite struct WordPrefixTests {
+    @Test func matchesFromTheStartOfWords() {
+        #expect("Glow In Dark White".containsWordPrefix("whi"))
+        #expect("Glow In Dark White".containsWordPrefix("dark wh"))
+        #expect(!"White".containsWordPrefix("te"))
+        #expect(!"Item".containsWordPrefix("te"))
+        #expect(!"11.1".containsWordPrefix("1.1"))
+        #expect("Shelf 1.1".containsWordPrefix("1.1"))
+        #expect("B-11.1".containsWordPrefix("11"))
+        #expect("3001pb01".containsWordPrefix("pb01"))
+        #expect("Crème".containsWordPrefix("creme"))
+        #expect("a(b)".containsWordPrefix("(b"))
+    }
+
+    @Test func catalogBytesUseTheSameRule() {
+        func contains(_ text: String, _ term: String) -> Bool {
+            let text = Array(text.utf8), term = Array(term.utf8)
+            return text.withUnsafeBufferPointer { t in
+                term.withUnsafeBytes { WordSearch.contains(t.baseAddress!, length: t.count, term: $0) }
+            }
+        }
+        #expect(contains("glow in dark white", "whi"))
+        #expect(!contains("white item", "te"))
+        #expect(!contains("11.1", "1.1"))
+        #expect(contains("x 11.1 1.1", "1.1"))
+        #expect(contains("3001pb01", "pb01"))
+    }
+
+    @Test func filterUsesWordPrefixes() {
+        #expect(ids("whi") == ["973pb001"])
+        #expect(ids("te").isEmpty)
+        #expect(ids("late").isEmpty)
+        #expect(ids("pla") == ["3023"])
+    }
+}
+
 @Suite struct FilterParserTests {
     typealias Filter = BrickLink.Filter
 

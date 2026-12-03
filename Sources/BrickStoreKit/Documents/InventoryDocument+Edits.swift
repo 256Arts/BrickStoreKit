@@ -52,7 +52,7 @@ extension InventoryDocument {
                                                     strategy: BrickLink.PricingStrategy, vatType: BrickLink.VatType,
                                                     rate: Double) async -> [BrickLink.Lot.ID: Double] {
         strategy.suggestedPrices(for: inventory.lots.lazy.filter { lots.contains($0.id) }, guides: guides, vatType: vatType,
-                                 currencyRate: rate)
+                                 currencyRate: rate, currencyCode: inventory.currencyCode)
     }
 
     /// Compares every lot's price with `strategy` using the price guides already cached (nothing is fetched),
@@ -71,7 +71,7 @@ extension InventoryDocument {
                                                 strategy: BrickLink.PricingStrategy, vatType: BrickLink.VatType, rate: Double,
                                                 threshold: Double) async -> BrickLink.MarketCheck {
         BrickLink.MarketCheck(lots: inventory.lots, guides: guides, strategy: strategy, vatType: vatType, currencyRate: rate,
-                              threshold: threshold)
+                              currencyCode: inventory.currencyCode, threshold: threshold)
     }
 
     /// Downloads the price guides `lots` need (those not current yet) ahead of an edit, so applying it is instant.

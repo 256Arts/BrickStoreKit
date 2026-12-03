@@ -22,7 +22,7 @@ extension BrickLink {
         }
 
         /// `nil` matches the text fields (`textFields`: name, ID, color, remarks, comments), or every
-        /// field when `matchesAnyField` (typed `any:`).
+        /// field when `matchesAnyField` (typed `any:`). "Contains" matches the start of words (`containsWordPrefix`).
         public var field: LotField?
         /// An explicit "Any" field: `nil` `field` searches every column, not just the text fields.
         public var matchesAnyField: Bool
@@ -126,7 +126,7 @@ extension BrickLink.Filter {
                     let found = if let wildcard {
                         wildcard.firstMatch(in: s2, range: NSRange(s2.startIndex..., in: s2)) != nil
                     } else {
-                        s2.localizedCaseInsensitiveContains(s1)
+                        s2.containsWordPrefix(s1)
                     }
                     return filter.comparison == .matches ? found : !found
                 }

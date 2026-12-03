@@ -105,6 +105,8 @@ extension BrickLink {
         case last
         case lowestIndex
         case highestIndex
+        /// The group member with the most items (the first of equals in the order given).
+        case highestQuantity
         /// The group member in this set; groups without one are skipped (the consolidate sheet's
         /// individual choices).
         case chosen(Set<Lot.ID>)
@@ -494,6 +496,7 @@ extension BrickLink.Inventory {
             case .last: group.last
             case .lowestIndex: group.min { index[$0]! < index[$1]! }
             case .highestIndex: group.max { index[$0]! < index[$1]! }
+            case .highestQuantity: group.reduce(nil) { best, id in best.map { lots[index[id]!].quantity > lots[index[$0]!].quantity ? id : $0 } ?? id }
             case let .chosen(chosen): group.first { chosen.contains($0) }
             }
             guard let target, let targetIndex = index[target] else { continue }

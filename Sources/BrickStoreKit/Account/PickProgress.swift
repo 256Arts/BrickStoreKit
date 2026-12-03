@@ -15,6 +15,8 @@ public final class PickProgress {
         /// The order's lot count when last picked.
         public var lotCount: Int
         public var updated: Date
+        /// Units picked so far of lots that are only partly picked (absent = none).
+        public var partial: [Int: Int]? = nil
 
         public var isComplete: Bool { lotCount > 0 && picked.count >= lotCount }
     }
@@ -51,9 +53,34 @@ public final class PickProgress {
         setPicked(picked, in: orderID, lotCount: lotCount)
     }
 
+    /// Units picked of the lot at `position`: 0 clears it, `quantity` or more picks it, in between is partial.
+    public func setCount(_ count: Int, of quantity: Int, at position: Int, in orderID: String, lotCount: Int) {
+        var picked = picked(in: orderID)
+        var partial = entries[orderID]?.partial ?? [:]
+        partial[position] = nil
+        if count >= quantity { picked.insert(position) } else {
+            picked.remove(position)
+            if count > 0 { partial[position] = count }
+        }
+        let valid = 0 ..< lotCount
+        picked = picked.filter(valid.contains)
+        partial = partial.filter { valid.contains($0.key) }
+        set(picked.isEmpty && partial.isEmpty ? nil
+            : Entry(picked: picked, lotCount: lotCount, updated: .now, partial: partial.isEmpty ? nil : partial), for: orderID)
+    }
+
+    /// Units picked of the lot at `position`, given its `quantity`.
+    public func count(at position: Int, quantity: Int, in orderID: String) -> Int {
+        guard let entry = entries[orderID] else { return 0 }
+        if entry.picked.contains(position) { return quantity }
+        return min(entry.partial?[position] ?? 0, quantity)
+    }
+
     public func setPicked(_ picked: Set<Int>, in orderID: String, lotCount: Int) {
         let picked = picked.filter { (0 ..< lotCount).contains($0) }
-        set(picked.isEmpty ? nil : Entry(picked: picked, lotCount: lotCount, updated: .now), for: orderID)
+        let partial = (entries[orderID]?.partial ?? [:]).filter { !picked.contains($0.key) && (0 ..< lotCount).contains($0.key) }
+        set(picked.isEmpty && partial.isEmpty ? nil
+            : Entry(picked: picked, lotCount: lotCount, updated: .now, partial: partial.isEmpty ? nil : partial), for: orderID)
     }
 
     public func reset(_ orderID: String) { set(nil, for: orderID) }

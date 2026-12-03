@@ -5,8 +5,8 @@ extension BrickLink {
         case id, name, yearReleased
     }
 
-    /// What the catalog browser shows (`ItemModel`'s filters). Text terms all have to match the
-    /// item id, name or alternate ids: `"quoted phrases"`, `-excluded`, and a part color code also
+    /// What the catalog browser shows (`ItemModel`'s filters). Text terms all have to match the start of
+    /// a word in the item id, name or alternate ids (`String.containsWordPrefix`): `"quoted phrases"`, `-excluded`, and a part color code also
     /// finds its item (in that color).
     public struct ItemQuery: Hashable, Sendable {
         public var text: String
@@ -131,7 +131,7 @@ extension BrickLink {
                         var matched = true
                         for term in terms {
                             let found = term.text.withUnsafeBytes { t in
-                                memmem(base + start, length, t.baseAddress!, t.count) != nil
+                                WordSearch.contains(base + start, length: length, term: t)
                             }
                             if found == term.negated { matched = false; break }
                         }

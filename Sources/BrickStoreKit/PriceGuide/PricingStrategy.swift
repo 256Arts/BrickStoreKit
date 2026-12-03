@@ -5,29 +5,87 @@ extension BrickLink {
     /// minimum. Add Items pre-fills it, the market check compares lots against it, and Apply Suggested
     /// Prices sets it.
     public struct PricingStrategy: Hashable, Sendable, Codable {
+        /// How a suggestion is rounded, in the inventory currency's minor unit (cents; yen for JPY; fils for KWD).
+        /// Patterns that would move a price more than `maximumChange` fall back to `minorUnit`, so cheap parts
+        /// stay close to the market. A suggestion is never rounded down to zero.
         public enum Rounding: String, CaseIterable, Hashable, Sendable, Codable {
-            /// BrickLink's finest precision (0.001).
-            case tenthOfCent
-            case cent
-            case fiveCents
-            case tenCents
+            /// BrickLink's precision (0.001).
+            case exact
+            /// The nearest minor unit (0.12, ¥4).
+            case minorUnit = "cent"
+            /// A round step for the price's magnitude: a tenth of its decade, half its decade from 5 (0.12, 3.50, 27, 65).
+            case roundNumber
+            /// One minor unit below a round step (0.49, 3.49, 64.99).
+            case endingInNine
+            /// The nearest number ending in 4 or 9 at the price's scale (0.24, 3.90, 29, 1,240).
+            case endingInFourOrNine
 
-            public var increment: Double {
+            /// The largest relative change a pattern may make before falling back to the nearest minor unit.
+            public static let maximumChange = 0.10
+
+            /// Rounds `value` (in `currencyCode`); 0 for a value that isn't positive and finite.
+            public func round(_ value: Double, currencyCode: String) -> Double {
+                guard value > 0, value.isFinite else { return 0 }
+                let digits = Self.fractionDigits(currencyCode)
+                let minor = Self.minorUnit(digits)
+                let nearest = Self.quantize(value, minor: minor, digits: digits)
+                let candidate: Double
                 switch self {
-                case .tenthOfCent: 0.001
-                case .cent: 0.01
-                case .fiveCents: 0.05
-                case .tenCents: 0.10
+                case .exact: return Self.quantize(value, minor: 0.001, digits: 3)
+                case .minorUnit: return nearest
+                case .roundNumber:
+                    let step = Self.step(for: value, minor: minor)
+                    candidate = (value / step).rounded() * step
+                case .endingInNine:
+                    // A step of one minor unit would leave the price unchanged.
+                    let step = max(10 * minor, Self.step(for: value, minor: minor))
+                    candidate = max(1, ((value + minor) / step).rounded()) * step - minor
+                case .endingInFourOrNine:
+                    let unit = Self.fourOrNineUnit(for: value, minor: minor, digits: digits)
+                    candidate = max(4, (((value / unit) + 1) / 5).rounded() * 5 - 1) * unit
+                }
+                let rounded = Self.quantize(candidate, minor: minor, digits: digits)
+                return abs(rounded - value) <= value * Self.maximumChange + 1e-9 ? rounded : nearest
+            }
+
+            /// ISO 4217 minor-unit digits of `currencyCode`, at most BrickLink's 3.
+            static func fractionDigits(_ currencyCode: String) -> Int {
+                switch currencyCode.uppercased() {
+                case "JPY", "KRW", "VND", "CLP", "ISK", "HUF", "TWD", "IDR", "PYG", "UGX", "XAF", "XOF": 0
+                case "BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND": 3
+                default: 2
                 }
             }
 
-            /// Rounds to the nearest increment, but never down to zero.
-            public func round(_ value: Double) -> Double {
-                guard value > 0, value.isFinite else { return 0 }
-                let steps = (value / increment).rounded()
-                // Snap to the increment's decimals so 0.15 isn't 0.15000000000000002.
-                let decimals = self == .tenthOfCent ? 1000.0 : 100.0
-                return (max(1, steps) * increment * decimals).rounded() / decimals
+            private static func minorUnit(_ digits: Int) -> Double { [1, 0.1, 0.01, 0.001][min(max(digits, 0), 3)] }
+
+            /// Snaps to `digits` decimals so 0.15 isn't 0.15000000000000002, never below one `minor`.
+            private static func quantize(_ value: Double, minor: Double, digits: Int) -> Double {
+                let factor = [1.0, 10, 100, 1000][min(max(digits, 0), 3)]
+                return max(minor, (value * factor).rounded() / factor)
+            }
+
+            /// The power of ten at or below `value` (corrected for `log10` landing just under an exact power).
+            private static func decade(of value: Double) -> Double {
+                let scale = pow(10, floor(log10(value)))
+                return value >= scale * 10 * (1 - 1e-12) ? scale * 10 : scale
+            }
+
+            /// A tenth of the price's decade, or half of it from a leading 5 (where a tenth is under 2% of the price);
+            /// never finer than a minor unit.
+            private static func step(for value: Double, minor: Double) -> Double {
+                let scale = decade(of: value)
+                let mantissa = value / scale
+                let multiplier = mantissa >= 5 ? 0.5 : 0.1
+                return max(minor, scale * multiplier)
+            }
+
+            /// The digit that ends in 4 or 9: the minor unit below 1, tenths below 10 (whole units for currencies
+            /// without decimals), then units, then a hundredth of the decade (tens from 1,000).
+            private static func fourOrNineUnit(for value: Double, minor: Double, digits: Int) -> Double {
+                if digits > 0, value < 1 { return minor }
+                if digits > 0, value < 10 { return max(minor, 0.1) }
+                return value < 100 ? 1 : max(1, decade(of: value) / 100)
             }
         }
 
@@ -42,7 +100,7 @@ extension BrickLink {
         public var minimumPrice: Double
 
         public init(time: PriceGuide.Time = .pastSix, price: PriceGuide.PriceType = .quantityAverage, adjustment: Double = 0,
-                    rounding: Rounding = .cent, minimumPrice: Double = 0) {
+                    rounding: Rounding = .minorUnit, minimumPrice: Double = 0) {
             self.time = time
             self.price = price
             self.adjustment = adjustment
@@ -59,22 +117,26 @@ extension BrickLink {
             return nil
         }
 
-        /// The suggested price in the inventory's currency (`currencyRate` = USD → it); `nil` without price data.
-        public func price(from guide: PriceGuide?, condition: Condition, currencyRate: Double) -> Double? {
+        /// The suggested price in the inventory's currency (`currencyRate` = USD → it, rounded for `currencyCode`);
+        /// `nil` without price data.
+        public func price(from guide: PriceGuide?, condition: Condition, currencyRate: Double, currencyCode: String) -> Double? {
             guard let guide, currencyRate > 0, currencyRate.isFinite,
                   let base = guidePrice(in: guide, condition: condition) else { return nil }
             let adjusted = base * currencyRate * (1 + (adjustment.isFinite ? adjustment : 0) / 100)
-            guard adjusted > 0 else { return minimumPrice > 0 ? rounding.round(minimumPrice) : nil }
-            return max(rounding.round(adjusted), minimumPrice > 0 ? rounding.round(minimumPrice) : 0)
+            // The minimum is what was typed, at BrickLink's precision; it isn't rounded to the pattern.
+            let minimum = minimumPrice > 0 && minimumPrice.isFinite ? Rounding.exact.round(minimumPrice, currencyCode: currencyCode) : 0
+            guard adjusted > 0 else { return minimum > 0 ? minimum : nil }
+            return max(rounding.round(adjusted, currencyCode: currencyCode), minimum)
         }
 
         /// Suggested prices of the lots whose price guide is in `guides`.
         public func suggestedPrices(for lots: some Sequence<Lot>, guides: [PriceGuide.Key: PriceGuide], vatType: VatType = .excluded,
-                                    currencyRate: Double) -> [Lot.ID: Double] {
+                                    currencyRate: Double, currencyCode: String) -> [Lot.ID: Double] {
             var result: [Lot.ID: Double] = [:]
             for lot in lots {
                 guard let key = lot.priceGuideKey(vatType: vatType),
-                      let price = price(from: guides[key], condition: lot.condition, currencyRate: currencyRate) else { continue }
+                      let price = price(from: guides[key], condition: lot.condition, currencyRate: currencyRate,
+                                          currencyCode: currencyCode) else { continue }
                 result[lot.id] = price
             }
             return result
@@ -99,12 +161,13 @@ extension BrickLink {
 
         /// Checks lots that are for sale (not excluded) and have an item. `threshold` is in percent of the suggestion.
         public init(lots: some Sequence<Lot>, guides: [PriceGuide.Key: PriceGuide], strategy: PricingStrategy,
-                    vatType: VatType = .excluded, currencyRate: Double, threshold: Double) {
+                    vatType: VatType = .excluded, currencyRate: Double, currencyCode: String, threshold: Double) {
             for lot in lots where lot.status != .exclude {
                 guard let key = lot.priceGuideKey(vatType: vatType) else { continue }
                 let guide = guides[key]
                 if guide == nil { uncheckedLots += 1 }
-                let suggested = strategy.price(from: guide, condition: lot.condition, currencyRate: currencyRate)
+                let suggested = strategy.price(from: guide, condition: lot.condition, currencyRate: currencyRate,
+                                               currencyCode: currencyCode)
                 if let suggested { suggestedPrices[lot.id] = suggested }
                 if let deviation = Self.deviation(price: lot.price, suggested: suggested, threshold: threshold) {
                     flags[lot.id] = deviation

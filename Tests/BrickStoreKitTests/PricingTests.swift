@@ -17,51 +17,88 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
     @Test func defaultIsSixMonthQuantityAverageRoundedToCents() {
         let strategy = BrickLink.PricingStrategy()
         #expect(strategy.time == .pastSix && strategy.price == .quantityAverage && strategy.adjustment == 0)
-        #expect(near(strategy.price(from: guide([(.pastSix, .new, sold)]), condition: .new, currencyRate: 1), 0.10))
+        #expect(near(strategy.price(from: guide([(.pastSix, .new, sold)]), condition: .new, currencyRate: 1, currencyCode: "USD"), 0.10))
     }
 
     @Test func convertsAdjustsAndRounds() {
         let pg = guide([(.pastSix, .new, sold)])
         var strategy = BrickLink.PricingStrategy(price: .average, adjustment: 10)
         // 0.12 USD × 1.5 × 1.1 = 0.198
-        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1.5), 0.20))
-        strategy.rounding = .tenthOfCent
-        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1.5), 0.198))
-        strategy.rounding = .fiveCents
-        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1.5), 0.20))
-        strategy.adjustment = -50 // 0.09 → nearest 0.05 is 0.10
-        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1.5), 0.10))
-        strategy.rounding = .tenCents
-        strategy.adjustment = 0 // 0.18
-        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1.5), 0.20))
+        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1.5, currencyCode: "CAD"), 0.20))
+        strategy.rounding = .exact
+        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1.5, currencyCode: "CAD"), 0.198))
+        strategy.rounding = .roundNumber
+        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1.5, currencyCode: "CAD"), 0.20))
+        // 0.12 USD × 150 × 1.1 = 19.8 → whole yen
+        strategy.rounding = .minorUnit
+        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 150, currencyCode: "JPY"), 20))
+    }
+
+    private func round(_ rounding: BrickLink.PricingStrategy.Rounding, _ value: Double, _ code: String = "USD") -> Double {
+        rounding.round(value, currencyCode: code)
+    }
+
+    @Test func minorUnitFollowsTheCurrency() {
+        #expect(near(round(.minorUnit, 0.1234), 0.12))
+        #expect(near(round(.minorUnit, 3.6, "JPY"), 4))
+        #expect(near(round(.minorUnit, 0.1234, "KWD"), 0.123))
+        #expect(near(round(.exact, 0.12345), 0.123))
+    }
+
+    @Test func roundNumbersStepByMagnitude() {
+        #expect(near(round(.roundNumber, 0.07), 0.07)) // step would be finer than a cent
+        #expect(near(round(.roundNumber, 0.123), 0.12))
+        #expect(near(round(.roundNumber, 3.47), 3.5))
+        #expect(near(round(.roundNumber, 27.3), 27))
+        #expect(near(round(.roundNumber, 63), 65))
+        #expect(near(round(.roundNumber, 1000), 1000)) // an exact power of ten is its own decade
+        #expect(near(round(.roundNumber, 1234, "JPY"), 1200))
+    }
+
+    @Test func endingInNine() {
+        #expect(near(round(.endingInNine, 3.47), 3.49))
+        #expect(near(round(.endingInNine, 7.3), 7.49))
+        #expect(near(round(.endingInNine, 1.0), 0.99))
+        #expect(near(round(.endingInNine, 63), 64.99))
+        #expect(near(round(.endingInNine, 63, "JPY"), 59))
+        #expect(near(round(.endingInNine, 0.07), 0.07)) // 0.09 is more than 10% off
+    }
+
+    @Test func endingInFourOrNine() {
+        #expect(near(round(.endingInFourOrNine, 0.26), 0.24))
+        #expect(near(round(.endingInFourOrNine, 3.8), 3.9))
+        #expect(near(round(.endingInFourOrNine, 27), 29))
+        #expect(near(round(.endingInFourOrNine, 1250), 1240))
+        #expect(near(round(.endingInFourOrNine, 0.02), 0.02)) // 0.04 is more than 10% off
     }
 
     @Test func roundingNeverReachesZero() {
-        #expect(near(BrickLink.PricingStrategy.Rounding.cent.round(0.002), 0.01))
-        #expect(near(BrickLink.PricingStrategy.Rounding.fiveCents.round(0.149), 0.15))
-        #expect(BrickLink.PricingStrategy.Rounding.cent.round(0) == 0)
-        #expect(BrickLink.PricingStrategy.Rounding.cent.round(.nan) == 0)
+        #expect(near(round(.minorUnit, 0.002), 0.01))
+        #expect(near(round(.roundNumber, 0.004), 0.01))
+        #expect(near(round(.exact, 0.0001), 0.001))
+        #expect(round(.minorUnit, 0) == 0)
+        #expect(round(.minorUnit, .nan) == 0)
     }
 
     @Test func minimumPrice() {
         let pg = guide([(.pastSix, .new, sold)])
         var strategy = BrickLink.PricingStrategy(price: .lowest, minimumPrice: 0.07)
-        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1), 0.07))
+        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1, currencyCode: "USD"), 0.07))
         strategy.price = .highest
-        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1), 0.30))
+        #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1, currencyCode: "USD"), 0.30))
     }
 
     @Test func fallsBackToOtherPeriodThenNothing() {
         let strategy = BrickLink.PricingStrategy()
         let onlyForSale = guide([(.current, .used, forSale)])
-        #expect(near(strategy.price(from: onlyForSale, condition: .used, currencyRate: 1), 0.17))
-        #expect(strategy.price(from: onlyForSale, condition: .new, currencyRate: 1) == nil)
-        #expect(strategy.price(from: nil, condition: .new, currencyRate: 1) == nil)
-        #expect(strategy.price(from: guide([(.pastSix, .new, sold)]), condition: .new, currencyRate: 0) == nil)
+        #expect(near(strategy.price(from: onlyForSale, condition: .used, currencyRate: 1, currencyCode: "USD"), 0.17))
+        #expect(strategy.price(from: onlyForSale, condition: .new, currencyRate: 1, currencyCode: "USD") == nil)
+        #expect(strategy.price(from: nil, condition: .new, currencyRate: 1, currencyCode: "USD") == nil)
+        #expect(strategy.price(from: guide([(.pastSix, .new, sold)]), condition: .new, currencyRate: 0, currencyCode: "USD") == nil)
     }
 
     @Test func codableRoundTrip() throws {
-        let strategy = BrickLink.PricingStrategy(time: .current, price: .lowest, adjustment: -5, rounding: .fiveCents, minimumPrice: 0.02)
+        let strategy = BrickLink.PricingStrategy(time: .current, price: .lowest, adjustment: -5, rounding: .endingInNine, minimumPrice: 0.02)
         let data = try JSONEncoder().encode(strategy)
         #expect(try JSONDecoder().decode(BrickLink.PricingStrategy.self, from: data) == strategy)
     }
@@ -104,14 +141,14 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
         let guides = [key: BrickLink.PriceGuide(key: key, data: pg.data, lastUpdated: .now)]
 
         let check = BrickLink.MarketCheck(lots: [fair, cheap, pricey, unpriced, excluded, noGuide], guides: guides,
-                                          strategy: .init(), currencyRate: 1, threshold: 25)
+                                          strategy: .init(), currencyRate: 1, currencyCode: "USD", threshold: 25)
         #expect(check.flags == [cheap.id: .belowMarket, pricey.id: .aboveMarket, unpriced.id: .noPrice])
         #expect(check.count(.belowMarket) == 1 && check.flaggedLots.count == 3)
         #expect(near(check.suggestedPrices[fair.id], 0.10))
         #expect(check.suggestedPrices[noGuide.id] == nil && check.uncheckedLots == 1)
 
         var inventory = BrickLink.Inventory(lots: [fair, cheap, noGuide])
-        let prices = BrickLink.PricingStrategy().suggestedPrices(for: inventory.lots, guides: guides, currencyRate: 1)
+        let prices = BrickLink.PricingStrategy().suggestedPrices(for: inventory.lots, guides: guides, currencyRate: 1, currencyCode: "USD")
         let result = try inventory.apply(.applySuggestedPrices(Set(inventory.lots.map(\.id)), prices: prices))
         #expect(result.changedLots == 2 && result.skippedLots == 1)
         #expect(inventory.lots.map(\.price) == [0.10, 0.10, 0.5])
