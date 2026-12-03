@@ -21,7 +21,7 @@ extension Workspace {
         case .store:
             return String(localized: "Store Inventory")
         case let .order(id):
-            return account.orders.value?.first { $0.id == id }?.title ?? String(localized: "Order \(id)")
+            return account.orders.value?.first { $0.id == id }?.title ?? String(localized: "Order #\(id)")
         case let .cart(sellerID):
             return account.carts.value?.first { $0.sellerID == sellerID }?.title ?? String(localized: "Cart")
         case let .wantedList(id):
@@ -170,7 +170,7 @@ extension Workspace {
         case let .order(id):
             var order = account.orders.value?.first { $0.id == id }
             if order == nil { order = try await account.updateOrders(.id(id)).first { $0.id == id } }
-            guard let order else { throw BrickLink.AccountError.notFound(String(localized: "Order \(id)")) }
+            guard let order else { throw BrickLink.AccountError.notFound(String(localized: "Order #\(id)")) }
             return (try await account.inventory(for: order).inventory, order.title)
         case let .cart(sellerID):
             var cart = account.carts.value?.first { $0.sellerID == sellerID }

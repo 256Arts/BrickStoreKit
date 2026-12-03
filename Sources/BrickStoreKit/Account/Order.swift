@@ -141,7 +141,7 @@ extension BrickLink {
         }
 
         /// A document title like the desktop app's: "Order 1234 (buyer)".
-        public var title: String { String(localized: "Order \(id) (\(otherParty))") }
+        public var title: String { String(localized: "Order #\(id) (\(otherParty))") }
     }
 }
 
