@@ -104,51 +104,29 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
     }
 }
 
-@Suite struct MarketCheckTests {
-    @Test func thresholdIsExclusive() {
-        let check = { (price: Double) in BrickLink.MarketCheck.deviation(price: price, suggested: 0.10, threshold: 25) }
-        #expect(check(0.10) == nil)
-        #expect(check(0.075) == nil) // exactly 25% below
-        #expect(check(0.125) == nil) // exactly 25% above
-        #expect(check(0.074) == .belowMarket)
-        #expect(check(0.126) == .aboveMarket)
-        #expect(check(0) == .noPrice)
-    }
-
-    @Test func withoutSuggestionOnlyMissingPricesAreFlagged() {
-        #expect(BrickLink.MarketCheck.deviation(price: 5, suggested: nil, threshold: 10) == nil)
-        #expect(BrickLink.MarketCheck.deviation(price: 0, suggested: nil, threshold: 10) == .noPrice)
-    }
-
-    @Test func checksLotsAgainstCachedGuides() async throws {
+@Suite struct SuggestedPricesTests {
+    @Test func appliesToLotsWithCachedGuides() async throws {
         let (db, _) = try await Fixture.database.value
         let brick = try #require(db.item(typeID: "P", id: "3001"))
-        func lot(color: UInt32, price: Double, condition: BrickLink.Condition = .new, status: BrickLink.Status = .include) throws -> BrickLink.Lot {
+        func lot(color: UInt32, price: Double, comments: String = "") throws -> BrickLink.Lot {
             var lot = BrickLink.Lot(item: brick, color: try #require(db.color(id: color)))
             lot.price = price
-            lot.condition = condition
-            lot.status = status
+            lot.comments = comments
             return lot
         }
-        let fair = try lot(color: 5, price: 0.11)
         let cheap = try lot(color: 5, price: 0.02)
-        let pricey = try lot(color: 5, price: 1)
-        let unpriced = try lot(color: 5, price: 0)
-        let excluded = try lot(color: 5, price: 0, status: .exclude)
+        let commented = try lot(color: 5, price: 0.5, comments: "Slightly scratched")
         let noGuide = try lot(color: 11, price: 0.5)
-        let key = try #require(fair.priceGuideKey())
+        let key = try #require(cheap.priceGuideKey())
         let pg = guide([(.pastSix, .new, sold)])
         let guides = [key: BrickLink.PriceGuide(key: key, data: pg.data, lastUpdated: .now)]
 
-        let check = BrickLink.MarketCheck(lots: [fair, cheap, pricey, unpriced, excluded, noGuide], guides: guides,
-                                          strategy: .init(), currencyRate: 1, currencyCode: "USD", threshold: 25)
-        #expect(check.flags == [cheap.id: .belowMarket, pricey.id: .aboveMarket, unpriced.id: .noPrice])
-        #expect(check.count(.belowMarket) == 1 && check.flaggedLots.count == 3)
-        #expect(near(check.suggestedPrices[fair.id], 0.10))
-        #expect(check.suggestedPrices[noGuide.id] == nil && check.uncheckedLots == 1)
-
-        var inventory = BrickLink.Inventory(lots: [fair, cheap, noGuide])
+        var inventory = BrickLink.Inventory(lots: [cheap, commented, noGuide])
         let prices = BrickLink.PricingStrategy().suggestedPrices(for: inventory.lots, guides: guides, currencyRate: 1, currencyCode: "USD")
+        #expect(prices.keys.contains(commented.id))
+        let skipping = BrickLink.PricingStrategy(excludesCommentedLots: true)
+            .suggestedPrices(for: inventory.lots, guides: guides, currencyRate: 1, currencyCode: "USD")
+        #expect(Set(skipping.keys) == [cheap.id])
         let result = try inventory.apply(.applySuggestedPrices(Set(inventory.lots.map(\.id)), prices: prices))
         #expect(result.changedLots == 2 && result.skippedLots == 1)
         #expect(inventory.lots.map(\.price) == [0.10, 0.10, 0.5])

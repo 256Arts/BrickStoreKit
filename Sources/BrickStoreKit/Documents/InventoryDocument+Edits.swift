@@ -55,25 +55,6 @@ extension InventoryDocument {
                                  currencyRate: rate, currencyCode: inventory.currencyCode)
     }
 
-    /// Compares every lot's price with `strategy` using the price guides already cached (nothing is fetched),
-    /// off the main actor. `nil` when there's no exchange rate for the inventory's currency.
-    public func marketCheck(strategy: BrickLink.PricingStrategy, threshold: Double, vatType: BrickLink.VatType = .excluded,
-                            priceGuides: BrickLink.PriceGuideCache, exchangeRates: ExchangeRates) async -> BrickLink.MarketCheck? {
-        guard let rate = try? usdRate(exchangeRates) else { return nil }
-        let inventory = inventory
-        let keys = Set(inventory.lots.lazy.compactMap { $0.priceGuideKey(vatType: vatType) })
-        let guides = await priceGuides.cachedPriceGuides(for: keys)
-        return await Self.marketCheck(inventory, guides: guides, strategy: strategy, vatType: vatType, rate: rate, threshold: threshold)
-    }
-
-    @concurrent
-    private nonisolated static func marketCheck(_ inventory: BrickLink.Inventory, guides: [BrickLink.PriceGuide.Key: BrickLink.PriceGuide],
-                                                strategy: BrickLink.PricingStrategy, vatType: BrickLink.VatType, rate: Double,
-                                                threshold: Double) async -> BrickLink.MarketCheck {
-        BrickLink.MarketCheck(lots: inventory.lots, guides: guides, strategy: strategy, vatType: vatType, currencyRate: rate,
-                              currencyCode: inventory.currencyCode, threshold: threshold)
-    }
-
     /// Downloads the price guides `lots` need (those not current yet) ahead of an edit, so applying it is instant.
     /// `progress` gets the number of lots whose guide is available, at most about once a second and once at the end.
     /// Cancelling stops waiting; fetches shared with other callers carry on for them.

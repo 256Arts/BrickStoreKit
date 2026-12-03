@@ -2,8 +2,7 @@ import Foundation
 
 extension BrickLink {
     /// How the app prices a lot from the market: one price guide value, adjusted, rounded and kept above a
-    /// minimum. Add Items pre-fills it, the market check compares lots against it, and Apply Suggested
-    /// Prices sets it.
+    /// minimum. Add Items pre-fills it, and Apply Suggested Prices sets it.
     public struct PricingStrategy: Hashable, Sendable, Codable {
         /// How a suggestion is rounded, in the inventory currency's minor unit (cents; yen for JPY; fils for KWD).
         /// Patterns that would move a price more than `maximumChange` fall back to `minorUnit`, so cheap parts
@@ -98,7 +97,7 @@ extension BrickLink {
         public var rounding: Rounding
         /// The lowest price suggested, in the inventory's currency; 0 for none.
         public var minimumPrice: Double
-        /// Leaves lots that have a comment out of suggested prices and the market check.
+        /// Leaves lots that have a comment out of suggested prices.
         public var excludesCommentedLots: Bool
 
         public init(time: PriceGuide.Time = .pastSix, price: PriceGuide.PriceType = .quantityAverage, adjustment: Double = 0,
@@ -145,56 +144,6 @@ extension BrickLink {
             }
             return result
         }
-    }
-
-    /// Lots whose price is far from the pricing strategy's suggestion, or that have no price; computed from
-    /// cached price guides only.
-    public struct MarketCheck: Hashable, Sendable {
-        public enum Deviation: Hashable, Sendable {
-            case noPrice, belowMarket, aboveMarket
-        }
-
-        /// The strategy's price for every checked lot that has price guide data.
-        public var suggestedPrices: [Lot.ID: Double] = [:]
-        /// Lots priced more than the threshold away from their suggestion, or not at all.
-        public var flags: [Lot.ID: Deviation] = [:]
-        /// Lots without a cached price guide (not compared, unless they have no price).
-        public var uncheckedLots = 0
-
-        public init() {}
-
-        /// Checks lots that are for sale (not excluded) and have an item. `threshold` is in percent of the suggestion.
-        public init(lots: some Sequence<Lot>, guides: [PriceGuide.Key: PriceGuide], strategy: PricingStrategy,
-                    vatType: VatType = .excluded, currencyRate: Double, currencyCode: String, threshold: Double) {
-            for lot in lots where lot.status != .exclude && !(strategy.excludesCommentedLots && !lot.comments.isEmpty) {
-                guard let key = lot.priceGuideKey(vatType: vatType) else { continue }
-                let guide = guides[key]
-                if guide == nil { uncheckedLots += 1 }
-                let suggested = strategy.price(from: guide, condition: lot.condition, currencyRate: currencyRate,
-                                               currencyCode: currencyCode)
-                if let suggested { suggestedPrices[lot.id] = suggested }
-                if let deviation = Self.deviation(price: lot.price, suggested: suggested, threshold: threshold) {
-                    flags[lot.id] = deviation
-                }
-            }
-        }
-
-        /// How `price` compares with `suggested`: flagged when it's 0, or more than `threshold` percent below or
-        /// above. A lot without a suggestion is only flagged when it has no price.
-        public static func deviation(price: Double, suggested: Double?, threshold: Double) -> Deviation? {
-            guard price > 0 else { return .noPrice }
-            guard let suggested, suggested > 0 else { return nil }
-            let percent = (price - suggested) / suggested * 100
-            // A little slack so a price exactly at the threshold isn't flagged by rounding error.
-            let limit = max(0, threshold) + 1e-9
-            if percent < -limit { return .belowMarket }
-            if percent > limit { return .aboveMarket }
-            return nil
-        }
-
-        public var flaggedLots: Set<Lot.ID> { Set(flags.keys) }
-
-        public func count(_ deviation: Deviation) -> Int { flags.values.count { $0 == deviation } }
     }
 }
 
