@@ -128,13 +128,17 @@ extension BrickLink.Inventory {
             other.price = lot.price
             if BrickLink.Inventory.isChanged(lot, base: other) { changes.otherFields += 1 }
         }
+        let removed = removedStoreLots.count
+        changes.lots += removed
+        changes.quantity += removed
+        changes.removals += removed
         return changes
     }
 
     var updateWarnings: [BrickLink.Upload.Warning] {
         let candidates = lots.filter { $0.incomplete == nil && $0.status != .exclude }
         var warnings: [BrickLink.Upload.Warning] = []
-        if !candidates.contains(where: isChanged) { warnings.append(.noDifferences) }
+        if !candidates.contains(where: isChanged), removedStoreLots.isEmpty { warnings.append(.noDifferences) }
         if candidates.contains(where: { $0.lotID == 0 }) { warnings.append(.lotsWithoutLotID) }
         let ids = candidates.map(\.lotID).filter { $0 != 0 }
         if Set(ids).count != ids.count { warnings.append(.duplicateLotIDs) }

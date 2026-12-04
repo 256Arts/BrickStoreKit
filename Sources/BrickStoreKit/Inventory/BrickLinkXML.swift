@@ -283,7 +283,7 @@ extension BrickLink.Inventory {
         let q = quirks(database)
         let doubleEscapedComments = q.contains(.inventoryCommentsAreDoubleEscaped)
         let doubleEscapedRemarks = q.contains(.inventoryRemarksAreDoubleEscaped)
-        return lots.compactMap { lot -> String? in
+        let updates = lots.compactMap { lot -> String? in
             guard lot.incomplete == nil, lot.status != .exclude,
                   let base = differenceBase[lot.id], isChanged(lot) else { return nil }
 
@@ -319,6 +319,24 @@ extension BrickLink.Inventory {
             xml.endElement()
             return xml.output
         }
+        // Lots removed here (deleted, or merged away by Consolidate) are deleted on BrickLink too.
+        let deletions = removedStoreLots.map { base -> String in
+            var xml = XMLWriter()
+            xml.startElement("ITEM")
+            xml.textElement("LOTID", String(base.lotID))
+            xml.emptyElement("DELETE")
+            xml.endElement()
+            return xml.output
+        }
+        return updates + deletions
+    }
+
+    /// Store lots in the difference base that are no longer in the inventory.
+    var removedStoreLots: [BrickLink.Lot] {
+        let present = Set(lots.map(\.id))
+        return differenceBase.values.filter {
+            !present.contains($0.id) && $0.lotID != 0 && $0.incomplete == nil && $0.status != .exclude
+        }.sorted { $0.lotID < $1.lotID }
     }
 }
 
