@@ -263,6 +263,11 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
         #expect(BrickLink.Lot.mergeTags("a b", into: "a") == "a b")
         #expect(BrickLink.Lot.mergeTags("a", into: "") == "a")
         #expect(BrickLink.Lot.mergeTags("", into: "a") == nil)
+        #expect(BrickLink.Lot.mergeTags("B02, C03", into: "A01, B02", separator: ", ") == "A01, B02, C03")
+        #expect(BrickLink.Lot.mergeTags("Box 3", into: "Box 1", separator: ", ") == "Box 1, Box 3")
+        var located = BrickLink.Lot()
+        located.remarks = "A01 ,B02,, A01"
+        #expect(located.locations() == ["A01", "B02"])
 
         let modes = BrickLink.FieldMergeModes(.mergeText)
         #expect(modes[.remarks] == .mergeText)
@@ -435,7 +440,7 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
         #expect(inventory.lots[0].quantity == 9)
         // (1×2 + 2×6) / 8 = 1.75, then (1.75×8 + 3×1) / 9
         #expect(near(inventory.lots[0].price, (1.75 * 8 + 3) / 9))
-        #expect(inventory.lots[0].remarks == "A B")
+        #expect(inventory.lots[0].remarks == "A, B")
 
         inventory = base
         try inventory.apply(.consolidate(order, into: .highestIndex, modes: .init(), keepEmptyLots: true))

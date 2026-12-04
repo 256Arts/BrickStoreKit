@@ -12,13 +12,15 @@ extension BrickLink {
         case merge
         /// Quantity-weighted average (prices and cost).
         case mergeAverage
-        /// Treat the texts as space-separated tags and add the missing ones (comments and remarks).
+        /// Treat the texts as tags split by `FieldMergeModes.separator` and add the missing ones (comments and remarks).
         case mergeText
     }
 
     /// The merge mode per field. Fields without an entry are ignored.
     public struct FieldMergeModes: Hashable, Sendable {
         public var modes: [LotField: MergeMode]
+        /// Joins `.mergeText` tags, e.g. the storage locations of consolidated lots ("A01, B02").
+        public var separator = BrickLink.Lot.defaultTagSeparator
 
         public init(_ modes: [LotField: MergeMode] = [:]) {
             self.modes = modes.filter { $0.value != .ignore && Self.possibleModes(for: $0.key).contains($0.value) }
@@ -104,7 +106,7 @@ extension BrickLink.Lot {
         }
         func text(_ field: BrickLink.LotField, _ keyPath: WritableKeyPath<BrickLink.Lot, String>) {
             guard modes[field] == .mergeText else { return value(field, keyPath, default: "") }
-            let merged = BrickLink.Lot.mergeTags(other[keyPath: keyPath], into: self[keyPath: keyPath])
+            let merged = BrickLink.Lot.mergeTags(other[keyPath: keyPath], into: self[keyPath: keyPath], separator: modes.separator)
             if let merged {
                 self[keyPath: keyPath] = merged
                 changed = true
@@ -131,14 +133,29 @@ extension BrickLink.Lot {
         return changed
     }
 
-    /// `MergeText`: adds `tags` to `text` unless they're already in it as whole words; if `text` is
-    /// part of `tags`, `tags` replaces it. `nil` = nothing to change.
-    static func mergeTags(_ tags: String, into text: String) -> String? {
-        if !tags.isEmpty, !text.isEmpty, tags != text {
-            guard !text.containsWord(tags) else { return nil }
-            return tags.containsWord(text) ? tags : text + " " + tags
-        }
-        return tags.isEmpty ? nil : (tags == text ? nil : tags)
+    /// What consolidation joins remarks and comments with unless told otherwise.
+    public static let defaultTagSeparator = ", "
+
+    /// `MergeText`: adds the tags of `tags` missing from `text`, joined by `separator`. `nil` = nothing to change.
+    static func mergeTags(_ tags: String, into text: String, separator: String = " ") -> String? {
+        let existing = Self.tags(in: text, separator: separator)
+        let missing = Self.tags(in: tags, separator: separator).filter { !existing.contains($0) }
+        guard !missing.isEmpty else { return nil }
+        return (existing + missing).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            .joined(separator: separator)
+    }
+
+    /// The tags in `text`: split by `separator` (ignoring the whitespace around it; any whitespace if it's only
+    /// whitespace), trimmed, empty ones dropped.
+    public static func tags(in text: String, separator: String) -> [String] {
+        let trimmed = separator.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts: [Substring] = trimmed.isEmpty ? text.split(whereSeparator: \.isWhitespace) : text.split(separator: trimmed)
+        return parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    /// The storage locations in the remarks: a consolidated lot can be in several ("A01, B02").
+    public func locations(separator: String = defaultTagSeparator) -> [String] {
+        Self.tags(in: remarks, separator: separator).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
     /// Removes every whole-word occurrence of `tag` and simplifies the whitespace (`removeRemarks`).
