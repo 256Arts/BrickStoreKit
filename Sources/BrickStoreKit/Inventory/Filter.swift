@@ -149,6 +149,11 @@ extension BrickLink.Filter {
                 nil
             }
             guard let (i1, i2) = values else {
+                // Remarks hold storage locations: "is" means one of them (a whole word), not the whole text.
+                if field == .remarks, filter.comparison == .is || filter.comparison == .isNot {
+                    let found = !s1.isEmpty && field.displayText(row).containsWord(s1)
+                    return filter.comparison == .is ? found : !found
+                }
                 let equal = field.displayText(row).caseInsensitiveCompare(s1) == .orderedSame
                 switch filter.comparison {
                 case .is: return equal
