@@ -158,6 +158,18 @@ extension BrickLink.Lot {
         Self.tags(in: remarks, separator: separator).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
+    /// Renames one of the lot's `locations` in its remarks (merging with `newName` if it's already there), joined with
+    /// `separator`. Returns whether the remarks changed.
+    @discardableResult
+    public mutating func renameLocation(_ location: String, to newName: String, separator: String = defaultTagSeparator) -> Bool {
+        let locations = locations(separator: separator)
+        guard locations.contains(location), location != newName else { return false }
+        remarks = locations.map { $0 == location ? newName : $0 }
+            .reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
+            .joined(separator: separator)
+        return true
+    }
+
     /// Removes every whole-word occurrence of `tag` and simplifies the whitespace (`removeRemarks`).
     static func removeTag(_ tag: String, from text: String) -> String {
         guard !text.isEmpty, !tag.isEmpty else { return text }
