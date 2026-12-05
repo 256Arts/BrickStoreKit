@@ -170,6 +170,20 @@ extension BrickLink.Lot {
         return true
     }
 
+    /// Moves the lot to `destination` ("" = no location): from `source` if it's one of its `locations` (keeping the
+    /// others), else out of all of them. Returns whether the remarks changed.
+    @discardableResult
+    public mutating func moveLocation(from source: String?, to destination: String,
+                                      separator: String = defaultTagSeparator) -> Bool {
+        let locations = locations(separator: separator)
+        let moved = (source.map { !$0.isEmpty && locations.contains($0) } ?? false
+            ? locations.map { $0 == source ? destination : $0 } : [destination])
+            .reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
+        guard moved != locations else { return false }
+        remarks = moved.joined(separator: separator)
+        return true
+    }
+
     /// Removes every whole-word occurrence of `tag` and simplifies the whitespace (`removeRemarks`).
     static func removeTag(_ tag: String, from text: String) -> String {
         guard !text.isEmpty, !tag.isEmpty else { return text }
