@@ -118,6 +118,19 @@ enum Fixture {
         #expect(!brick.hasInventory)
     }
 
+    /// An end year that's the catalog's own year means still in production.
+    @Test func productionYears() async throws {
+        let (db, _) = try await Fixture.database.value
+        let brick = try #require(db.item(typeID: "P", id: "3001"))
+        #expect(brick.isInProduction)
+        #expect(brick.yearsText == "1976+")
+        #expect(brick.discontinuedDate() == nil)
+        #expect(brick.forecastReleaseDate == nil)
+        let set = try #require(db.item(typeID: "S", id: "6020-1")) // Magic Shop, 1993
+        #expect(set.yearsText == "1993")
+        #expect(set.discontinuedDate() == Calendar.current.date(from: DateComponents(year: 1995, month: 1, day: 1)))
+    }
+
     @Test func setInventory() async throws {
         let (db, _) = try await Fixture.database.value
         let set = try #require(db.item(typeID: "S", id: "6020-1")) // Magic Shop, 1993
