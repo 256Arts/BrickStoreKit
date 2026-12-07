@@ -21,6 +21,9 @@ extension BrickLink {
         public var modes: [LotField: MergeMode]
         /// Joins `.mergeText` tags, e.g. the storage locations of consolidated lots ("A01, B02").
         public var separator = BrickLink.Lot.defaultTagSeparator
+        /// How weighted-average prices are rounded, in `currencyCode`'s minor unit; nil leaves them as averaged.
+        public var rounding: PricingStrategy.Rounding?
+        public var currencyCode = "USD"
 
         public init(_ modes: [LotField: MergeMode] = [:]) {
             self.modes = modes.filter { $0.value != .ignore && Self.possibleModes(for: $0.key).contains($0.value) }
@@ -88,7 +91,9 @@ extension BrickLink.Lot {
                 self[keyPath: keyPath] = other[keyPath: keyPath]
             case .mergeAverage:
                 let (f, t) = fromQuantity == 0 && toQuantity == 0 ? (1.0, 1.0) : (Double(fromQuantity), Double(toQuantity))
-                self[keyPath: keyPath] = (self[keyPath: keyPath] * t + other[keyPath: keyPath] * f) / (t + f)
+                let average = (self[keyPath: keyPath] * t + other[keyPath: keyPath] * f) / (t + f)
+                let rounded = modes.rounding?.round(average, currencyCode: modes.currencyCode) ?? 0
+                self[keyPath: keyPath] = rounded > 0 ? rounded : average
             }
             changed = true
         }
