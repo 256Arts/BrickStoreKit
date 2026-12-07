@@ -7,7 +7,9 @@ extension BrickLink.Order {
         case pick
         /// Paid and picked here, or packed on BrickLink.
         case ship
-        /// The buyer hasn't paid yet (lots can be picked already).
+        /// Pending, Updated or Processing: the seller still has to acknowledge the order, add shipping and send the invoice.
+        case invoice
+        /// Ready: the invoice is sent and the buyer hasn't paid yet (lots can be picked already).
         case awaitPayment
 
         public static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }
@@ -21,7 +23,8 @@ extension BrickLink.Order {
         switch status {
         case .paid: return isPicked ? .ship : .pick
         case .packed: return .ship
-        case .pending, .updated, .processing, .ready: return .awaitPayment
+        case .pending, .updated, .processing: return .invoice
+        case .ready: return .awaitPayment
         default: return nil
         }
     }
@@ -45,7 +48,7 @@ extension Workspace {
 
     /// Orders the seller can act on now (to pick or ship): the sidebar's and app icon's badge.
     public var actionableOrderCount: Int {
-        account.orders(kind: .received).count { step(for: $0).map { $0 != .awaitPayment } ?? false }
+        account.orders(kind: .received).count { [.pick, .ship].contains(step(for: $0)) }
     }
 
     /// How many days back an order refresh has to go to cover every order still in the queue (and at

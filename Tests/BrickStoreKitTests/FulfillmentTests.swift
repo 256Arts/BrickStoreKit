@@ -40,7 +40,11 @@ import Testing
         #expect(order.step(isPicked: true) == .ship)
         order.status = .packed
         #expect(order.step(isPicked: false) == .ship)
-        order.status = .pending
+        for status in [BrickLink.Order.Status.pending, .updated, .processing] {
+            order.status = status
+            #expect(order.step(isPicked: true) == .invoice)
+        }
+        order.status = .ready
         #expect(order.step(isPicked: true) == .awaitPayment)
         order.status = .shipped
         #expect(order.step(isPicked: false) == nil)
