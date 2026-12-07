@@ -65,7 +65,7 @@ import Testing
         #expect(try await account.updateOrdersReportingNew(lastDays: 60).isEmpty)
 
         var queue = workspace.fulfillmentQueue()
-        #expect(queue.map(\.step) == [.pick, .ship, .awaitPayment])
+        #expect(queue.map(\.step) == [.pick, .ship, .invoice])
         #expect(queue.first?.orders.map(\.id) == ["31800391"])
         #expect(workspace.actionableOrderCount == 2)
 
@@ -73,7 +73,7 @@ import Testing
         let paid = try #require(queue.first?.orders.first)
         workspace.pickProgress.setPicked(Set(0 ..< paid.lotCount), in: paid.id, lotCount: paid.lotCount)
         queue = workspace.fulfillmentQueue()
-        #expect(queue.map(\.step) == [.ship, .awaitPayment])
+        #expect(queue.map(\.step) == [.ship, .invoice])
         #expect(queue.first?.orders.map(\.id) == ["31800212", "31800391"]) // oldest first
         #expect(workspace.fulfillmentRefreshDays(minimumDays: 1) == 4)
     }
