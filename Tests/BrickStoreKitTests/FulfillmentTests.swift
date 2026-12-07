@@ -67,7 +67,7 @@ import Testing
         var queue = workspace.fulfillmentQueue()
         #expect(queue.map(\.step) == [.pick, .ship, .invoice])
         #expect(queue.first?.orders.map(\.id) == ["31800391"])
-        #expect(workspace.actionableOrderCount == 2)
+        #expect(workspace.actionableOrderCount == 3)
 
         // Picking every lot moves the order to To Ship.
         let paid = try #require(queue.first?.orders.first)

@@ -46,9 +46,9 @@ extension Workspace {
         }
     }
 
-    /// Orders the seller can act on now (to pick or ship): the sidebar's and app icon's badge.
+    /// Orders the seller can act on now (to pick, ship or invoice): the sidebar's and app icon's badge.
     public var actionableOrderCount: Int {
-        account.orders(kind: .received).count { [.pick, .ship].contains(step(for: $0)) }
+        account.orders(kind: .received).count { step(for: $0).map { $0 != .awaitPayment } ?? false }
     }
 
     /// How many days back an order refresh has to go to cover every order still in the queue (and at
