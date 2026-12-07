@@ -102,7 +102,7 @@ A rewrite of the Qt app [rgriebl/brickstore](https://github.com/rgriebl/bricksto
   listing covers library + recents + BrickLink copies; adding a lot of a colored item type requires a color (upstream silently
   used "(Not Applicable)"); catalog `year_min`/`year_max` keep upstream's overlap semantics (unlike `ItemQuery`).
 - Intents/entities: `ItemEntity` (`P3001`), `ColorEntity` (BrickLink id), `InventoryEntity` (IndexedEntity; only inventories go
-  to Spotlight, not 212k items). Package = `BrickStoreKitAppIntents`; the app owns `AppShortcutsProvider`, calls
+  to Spotlight, not 212k items), `OrderEntity` (order number; from the account's cached orders). Package = `BrickStoreKitAppIntents`; the app owns `AppShortcutsProvider`, calls
   `registerForAppIntents()` in `App.init`, shows `Workspace.requestedInventory`, and calls `updateSpotlightIndex()`.
 
 ## MCP server (`Sources/BrickStoreKit/MCP`, macOS only)

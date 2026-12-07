@@ -202,6 +202,72 @@ public struct InventoryEntityQuery: EnumerableEntityQuery, IndexedEntityQuery {
     }
 }
 
+// MARK: - Order
+
+/// A BrickLink order (received or placed) from the downloaded orders, by BrickLink order number.
+public struct OrderEntity: AppEntity {
+    public static let typeDisplayRepresentation = TypeDisplayRepresentation(
+        name: "Order", numericFormat: "\(placeholder: .int) orders")
+    public static let defaultQuery = OrderEntityQuery()
+
+    public let id: String
+    /// The buyer of a received order, the seller of a placed one.
+    @Property(title: "Buyer or Seller") public var otherParty: String
+    @Property(title: "Status") public var status: String
+    @Property(title: "Date") public var date: Date
+    @Property(title: "Total") public var total: IntentCurrencyAmount
+    @Property(title: "Lots") public var lotCount: Int
+    @Property(title: "Items") public var itemCount: Int
+    var kind: BrickLink.Order.Kind
+
+    public init(_ order: BrickLink.Order) {
+        id = order.id
+        kind = order.kind
+        otherParty = order.otherParty
+        status = order.status.localizedName
+        date = order.date.date()
+        total = IntentCurrencyAmount(amount: Decimal(order.grandTotal), currencyCode: order.currencyCode.isEmpty ? "USD" : order.currencyCode)
+        lotCount = order.lotCount
+        itemCount = order.itemCount
+    }
+
+    public var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "Order #\(id)", subtitle: "\(otherParty) · \(status)",
+                              image: .init(systemName: kind == .received ? "shippingbox" : "bag"))
+    }
+}
+
+public struct OrderEntityQuery: EntityStringQuery {
+    @Dependency private var workspace: Workspace
+
+    public init() {}
+
+    @MainActor
+    private func orders() async -> [BrickLink.Order] {
+        await workspace.account.start()
+        return workspace.account.orders()
+    }
+
+    @MainActor
+    public func entities(for identifiers: [String]) async throws -> [OrderEntity] {
+        let wanted = Set(identifiers)
+        return await orders().filter { wanted.contains($0.id) }.map(OrderEntity.init)
+    }
+
+    /// By order number or the buyer's/seller's name.
+    @MainActor
+    public func entities(matching string: String) async throws -> [OrderEntity] {
+        let text = string.trimmingCharacters(in: .whitespaces).trimmingPrefix("#")
+        return await orders().filter { $0.id.contains(text) || $0.otherParty.localizedStandardContains(text) }.map(OrderEntity.init)
+    }
+
+    /// The newest orders.
+    @MainActor
+    public func suggestedEntities() async throws -> [OrderEntity] {
+        await orders().prefix(20).map(OrderEntity.init)
+    }
+}
+
 // MARK: - Enums
 
 /// BrickLink item types. Raw values are BrickLink's type letters (persisted in shortcuts: append only).
