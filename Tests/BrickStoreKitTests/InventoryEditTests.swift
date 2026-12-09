@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 private typealias Edit = BrickLink.InventoryEdit
@@ -13,7 +15,7 @@ private func lot(quantity: Int = 1, price: Double = 0, cost: Double = 0, remarks
     return lot
 }
 
-private func lot(_ db: BrickLink.Database, _ type: Character, _ id: String, color: UInt32 = 0, quantity: Int = 1,
+private func lot(_ db: BrickLink.Catalog, _ type: Character, _ id: String, color: UInt32 = 0, quantity: Int = 1,
                  price: Double = 0, condition: BrickLink.Condition = .new) throws -> BrickLink.Lot {
     let item: BrickLink.Item = try #require(db.item(typeID: type, id: id))
     let color: BrickLink.Color = try #require(db.color(id: color))
@@ -350,7 +352,7 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
         let rows = [["Item", "Qty", "Price"], ["3001", "1.234", "1,5"], ["", "2", "3"]]
         var options = BrickLink.CSVImport.Options(locale: Locale(identifier: "de_DE"))
         options.defaultItemType = "P"
-        let (lots, report) = BrickLink.CSVImport.lots(from: rows, mapping: [.itemID, .quantity, .price], options: options, database: nil)
+        let (lots, report) = BrickLink.CSVImport.lots(from: rows, mapping: [.itemID, .quantity, .price], options: options, catalog: nil)
         #expect(lots.count == 1) // the row without an item is skipped
         #expect(lots[0].quantity == 1234)
         #expect(lots[0].price == 1.5)
@@ -414,7 +416,7 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
 
 @Suite struct InventoryCatalogEditTests {
     @Test func consolidate() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         var a = try lot(db, "P", "3001", color: 5, quantity: 2, price: 1)
         a.remarks = "A"
         var b = try lot(db, "P", "3001", color: 5, quantity: 6, price: 2)
@@ -453,7 +455,7 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
     }
 
     @Test func addConsolidatingCopyAndSubtract() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let red = try lot(db, "P", "3001", color: 5, quantity: 2)
         var inventory = BrickLink.Inventory(lots: [red])
 
@@ -479,7 +481,7 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
     }
 
     @Test func partOut() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let set = try #require(db.item(typeID: "S", id: "6020-1")) // Magic Shop, has minifigs
         let traits = set.partOutTraits
         #expect(traits.contains(.minifigs))
@@ -508,12 +510,12 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
     }
 
     @Test func csvWithCatalog() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let brick = try #require(db.item(typeID: "P", id: "3001"))
         let pcc = try #require(brick.pccs.first)
         let found = try #require(db.partColorCode(pcc.code))
         let csv = "Part,Colour,Element,Qty,Cond\n3001,red,,4,N\n,,\(pcc.code),2,used\nnope,Red,,1,N\n"
-        let (inventory, report) = BrickLink.CSVImport.inventory(from: Data(csv.utf8), database: db)
+        let (inventory, report) = BrickLink.CSVImport.inventory(from: Data(csv.utf8), catalog: db)
         #expect(inventory.lots.count == 3)
         #expect(inventory.lots[0].item == brick && inventory.lots[0].color?.id == 5 && inventory.lots[0].quantity == 4)
         #expect(inventory.lots[1].item == found.item && inventory.lots[1].color == found.color)
@@ -527,14 +529,14 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
 
 @MainActor @Suite struct InventoryEditUndoTests {
     @Test func everyEditUndoesAndRedoes() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let folder = try TemporaryFolder()
         let url = folder.url.appending(path: "imported.bsx")
         try fixture("imported.bsx").write(to: url)
         let document = InventoryDocument(id: .library("imported.bsx"), fileURL: url)
         document.autosaveDelay = nil
         document.undoManager.groupsByEvent = false
-        await document.load(database: db)
+        await document.load(catalog: db)
         #expect(document.state == .ready)
 
         let lots = document.inventory.lots
@@ -601,7 +603,7 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
         try fixture("edited.bsx").write(to: url)
         let document = InventoryDocument(id: .library("edited.bsx"), fileURL: url)
         document.autosaveDelay = nil
-        await document.load(database: nil)
+        await document.load(catalog: nil)
         let price = try #require(document.inventory.lots.first?.price)
 
         let rates = ExchangeRates(fileURL: nil)

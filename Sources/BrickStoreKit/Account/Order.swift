@@ -132,8 +132,8 @@ extension BrickLink {
         }
 
         /// The order's lots as a new inventory (`DocumentIO::importBrickLinkOrder`), with `orderID` set.
-        public func inventory(database: Database?) throws -> (inventory: Inventory, report: ParseReport) {
-            let result = try BrickLink.importXML(xml, source: .order, database: database)
+        public func inventory(catalog: Catalog?) throws -> (inventory: Inventory, report: ParseReport) {
+            let result = try BrickLink.importXML(xml, source: .order, catalog: catalog)
             var inventory = result.inventory
             if !currencyCode.isEmpty { inventory.currencyCode = currencyCode }
             inventory.orderID = id
@@ -149,9 +149,9 @@ extension BrickLink {
 
 extension BrickLink.Order {
     /// Parses an `orderExcelFinal.asp` download (`Orders::parseOrdersXML`).
-    static func parseOrders(_ data: Data, database: BrickLink.Database?) throws -> [BrickLink.Order] {
+    static func parseOrders(_ data: Data, catalog: BrickLink.Catalog?) throws -> [BrickLink.Order] {
         var data = data
-        if database?.apiQuirks.contains(.orderXMLHasUnescapedFields) ?? true {
+        if catalog?.apiQuirks.contains(.orderXMLHasUnescapedFields) ?? true {
             data = escapeStrayAmpersands(data)
         }
         let root = try XMLReader.parse(data)

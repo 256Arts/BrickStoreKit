@@ -16,7 +16,7 @@ extension BrickLink.AccountClient {
 
     /// The user's whole store inventory (`Store::startUpdate`): every lot including stockroom ones,
     /// with BrickLink lot ids, so edits can go back as a mass update.
-    public func storeInventory(database: BrickLink.Database?) async throws -> BrickLink.XMLImport {
+    public func storeInventory(catalog: BrickLink.Catalog?) async throws -> BrickLink.XMLImport {
         let response = try await send("POST", Self.page("invExcelFinal.asp"), form: [
             "itemType": "", "catID": "", "colorID": "", "invNew": "", "itemYear": "", "viewType": "x",
             "invStock": "Y", "invStockOnly": "", "invQty": "", "invQtyMin": "0", "invQtyMax": "0",
@@ -24,20 +24,20 @@ extension BrickLink.AccountClient {
         ])
         guard response.status == 200 else { throw BrickLink.AccountError.http(response.status) }
         do {
-            return try BrickLink.importXML(response.data, source: .store, database: database)
+            return try BrickLink.importXML(response.data, source: .store, catalog: catalog)
         } catch {
             throw BrickLink.AccountError.invalidResponse("\(error)")
         }
     }
 
     /// Received and placed orders matching `query` (`Orders::startUpdateInternal`), with their items.
-    public func orders(_ query: BrickLink.OrderQuery, database: BrickLink.Database?, today: Date = .now) async throws -> [BrickLink.Order] {
-        async let received = orders(kind: .received, query, database: database, today: today)
-        async let placed = orders(kind: .placed, query, database: database, today: today)
+    public func orders(_ query: BrickLink.OrderQuery, catalog: BrickLink.Catalog?, today: Date = .now) async throws -> [BrickLink.Order] {
+        async let received = orders(kind: .received, query, catalog: catalog, today: today)
+        async let placed = orders(kind: .placed, query, catalog: catalog, today: today)
         return try await received + placed
     }
 
-    private func orders(kind: BrickLink.Order.Kind, _ query: BrickLink.OrderQuery, database: BrickLink.Database?,
+    private func orders(kind: BrickLink.Order.Kind, _ query: BrickLink.OrderQuery, catalog: BrickLink.Catalog?,
                         today: Date) async throws -> [BrickLink.Order] {
         var form: [(String, String)] = [
             ("action", "save"), ("orderType", kind.rawValue), ("viewType", "X"), ("getStatusSel", "I"),
@@ -66,7 +66,7 @@ extension BrickLink.AccountClient {
             throw BrickLink.AccountError.http(response.status)
         }
         do {
-            return try BrickLink.Order.parseOrders(response.data, database: database)
+            return try BrickLink.Order.parseOrders(response.data, catalog: catalog)
         } catch let error as BrickLink.AccountError {
             throw error
         } catch {
@@ -87,10 +87,10 @@ extension BrickLink.AccountClient {
     }
 
     /// The lots in one store's cart (`Carts::startFetchLots`) as a new inventory in the cart's currency.
-    public func inventory(for cart: BrickLink.Cart, database: BrickLink.Database?) async throws
+    public func inventory(for cart: BrickLink.Cart, catalog: BrickLink.Catalog?) async throws
         -> (inventory: BrickLink.Inventory, report: BrickLink.ParseReport) {
         let response = try await send("POST", Self.page("ajax/renovate/cart/getStoreCart.ajax"), form: ["sid": String(cart.sellerID)])
-        let (lots, report) = try BrickLink.Cart.parseStoreCart(response.data, database: database)
+        let (lots, report) = try BrickLink.Cart.parseStoreCart(response.data, catalog: catalog)
         return (BrickLink.Inventory(lots: lots, currencyCode: cart.currencyCode.isEmpty ? "USD" : cart.currencyCode), report)
     }
 
@@ -101,12 +101,12 @@ extension BrickLink.AccountClient {
     }
 
     /// The lots of one wanted list (`WantedLists::startFetchLots`): `MINQTY` as quantity, `MAXPRICE` as price.
-    public func inventory(for wantedList: BrickLink.WantedList, database: BrickLink.Database?) async throws
+    public func inventory(for wantedList: BrickLink.WantedList, catalog: BrickLink.Catalog?) async throws
         -> (inventory: BrickLink.Inventory, report: BrickLink.ParseReport) {
         let response = try await send("POST", Self.page("files/clone/wanted/downloadXML.file"),
                                       form: ["wantedMoreID": String(wantedList.id)])
         do {
-            let result = try BrickLink.importXML(response.data, source: .wanted, database: database)
+            let result = try BrickLink.importXML(response.data, source: .wanted, catalog: catalog)
             return (result.inventory, result.report)
         } catch {
             throw BrickLink.AccountError.invalidResponse("\(error)")

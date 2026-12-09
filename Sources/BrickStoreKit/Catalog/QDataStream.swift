@@ -1,32 +1,7 @@
+import BrickCore
 import Foundation
 
-/// A read-only memory map of a file. Its pages are clean and file-backed, so the OS can evict them
-/// under memory pressure without counting them against the app's footprint.
-final class MappedFile: @unchecked Sendable { // immutable after init
-    let base: UnsafeRawPointer
-    let count: Int
-
-    init(url: URL) throws {
-        let fd = open(url.path(percentEncoded: false), O_RDONLY)
-        guard fd >= 0 else { throw BrickLink.DatabaseError.cannotOpen(url, errno: errno) }
-        defer { close(fd) }
-        var st = stat()
-        guard fstat(fd, &st) == 0 else { throw BrickLink.DatabaseError.cannotOpen(url, errno: errno) }
-        count = Int(st.st_size)
-        guard count > 0, count < Int(UInt32.max) else { throw BrickLink.DatabaseError.corrupt("file size \(count) is out of range") }
-        guard let ptr = mmap(nil, count, PROT_READ, MAP_PRIVATE, fd, 0), ptr != MAP_FAILED else {
-            throw BrickLink.DatabaseError.cannotOpen(url, errno: errno)
-        }
-        base = UnsafeRawPointer(ptr)
-        madvise(UnsafeMutableRawPointer(mutating: base), count, MADV_SEQUENTIAL) // the initial parse is one pass
-    }
-
-    deinit { munmap(UnsafeMutableRawPointer(mutating: base), count) }
-
-    @inline(__always) func load<T: FixedWidthInteger>(_ offset: Int, as: T.Type = T.self) -> T {
-        T(littleEndian: base.loadUnaligned(fromByteOffset: offset, as: T.self))
-    }
-
+extension MappedFile {
     /// Decodes a length-prefixed QString (UTF-16, byte count, `0xffffffff` = null) at `offset`.
     func utf16String(at offset: Int) -> String {
         let prefix = load(offset, as: UInt32.self)
@@ -40,13 +15,6 @@ final class MappedFile: @unchecked Sendable { // immutable after init
             return String(decoding: buffer, as: UTF16.self)
         }
     }
-
-    /// Decodes a length-prefixed byte string (`PooledArray<char8_t>` / `QByteArray`) at `offset`.
-    func utf8String(at offset: Int) -> String {
-        let count = load(offset, as: UInt32.self)
-        guard count != .max, count > 0 else { return "" }
-        return String(decoding: UnsafeRawBufferPointer(start: base + offset + 4, count: Int(count)), as: UTF8.self)
-    }
 }
 
 /// Bounds-checked little-endian cursor over a `MappedFile`, the equivalent of BrickStore's
@@ -58,7 +26,7 @@ struct ByteReader {
 
     @inline(__always) mutating func ensure(_ n: Int) throws {
         guard n >= 0, position &+ n <= limit else {
-            throw BrickLink.DatabaseError.corrupt("read of \(n) bytes past the end at position \(position)")
+            throw BrickStoreDatabase.Error.corrupt("read of \(n) bytes past the end at position \(position)")
         }
     }
 
@@ -93,7 +61,7 @@ struct ByteReader {
         let offset = position
         let bytes = try read(UInt32.self)
         if bytes != .max {
-            guard bytes % 2 == 0 else { throw BrickLink.DatabaseError.corrupt("odd UTF-16 byte count at position \(offset)") }
+            guard bytes % 2 == 0 else { throw BrickStoreDatabase.Error.corrupt("odd UTF-16 byte count at position \(offset)") }
             try skip(Int(bytes))
         }
         return offset

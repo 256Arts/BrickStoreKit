@@ -2,43 +2,61 @@ import Compression
 import CryptoKit
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
-/// The real database (~64 MB unpacked) is downloaded once into the caches directory, never the repo.
-/// Set `BRICKSTORE_DATABASE` to an already decompressed file to skip the download.
+/// BrickStore's real database (~64 MB unpacked) is downloaded once into the caches directory, never the repo,
+/// and converted to a BrickKit catalog next to it. Set `BRICKSTORE_DATABASE` to an already decompressed file to
+/// skip the download.
 enum Fixture {
-    static let database: Task<(BrickLink.Database, URL), any Error> = Task {
-        let url: URL
-        if let path = ProcessInfo.processInfo.environment["BRICKSTORE_DATABASE"] {
-            url = URL(filePath: path)
-        } else {
-            let dir = URL.cachesDirectory.appending(path: "BrickStoreKitTests")
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            url = dir.appending(path: BrickLink.Database.fileName)
-            let age = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-                .map { -$0.timeIntervalSinceNow } ?? .infinity
-            if age > 86_400 {
-                let result = try await BrickLink.Database.update(at: url)
-                print("Database update: \(result)")
-            }
+    static let directory = URL.cachesDirectory.appending(path: "BrickStoreKitTests")
+
+    /// The decompressed BrickStore database file.
+    static let database: Task<URL, any Error> = Task {
+        if let path = ProcessInfo.processInfo.environment["BRICKSTORE_DATABASE"] { return URL(filePath: path) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appending(path: BrickStoreDatabase.fileName)
+        if age(url) > 86_400 {
+            let (lzma, _) = try await URLSession.shared.download(from: BrickStoreCatalogSource.remoteURL)
+            defer { try? FileManager.default.removeItem(at: lzma) }
+            let partial = directory.appending(path: "\(BrickStoreDatabase.fileName).partial")
+            try BrickStoreCatalogSource.decompress(from: lzma, to: partial)
+            try? FileManager.default.removeItem(at: url)
+            try FileManager.default.moveItem(at: partial, to: url)
         }
-        return (try BrickLink.Database(contentsOf: url), url)
+        return url
+    }
+
+    /// The database converted to a catalog (re-converted whenever the database is newer), and its URL.
+    static let catalog: Task<(BrickLink.Catalog, URL), any Error> = Task {
+        let source = try await database.value
+        let url = directory.appending(path: BrickLink.Catalog.fileName)
+        if age(url) > age(source) {
+            let keys = try BrickStoreDatabase.convert(source, to: url)
+            try PropertyListEncoder().encode(keys).write(to: BrickStoreCatalogSource.apiKeysURL(forCatalogAt: url))
+        }
+        return (try BrickLink.Catalog(contentsOf: url), url)
+    }
+
+    static func age(_ url: URL) -> TimeInterval {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate).map { -$0.timeIntervalSinceNow } ?? .infinity
     }
 }
 
-@Suite struct RealDatabaseTests {
+@Suite struct RealCatalogTests {
     @Test func loadTimeAndMemory() async throws {
-        let (_, url) = try await Fixture.database.value
+        let (_, url) = try await Fixture.catalog.value
         // Re-read to measure a load in isolation (the fixture load may include a download).
         let before = physicalFootprint()
         let clock = ContinuousClock()
-        var db: BrickLink.Database?
-        let elapsed = try clock.measure { db = try BrickLink.Database(contentsOf: url) }
+        var db: BrickLink.Catalog?
+        let elapsed = try clock.measure { db = try BrickLink.Catalog(contentsOf: url) }
         let after = physicalFootprint()
         let items = db!.items.count
         print("""
             Loaded \(url.lastPathComponent): \(elapsed) — footprint +\((after - before) / 1_048_576) MB \
-            (item index \(items * MemoryLayout<BrickLink.ItemRecord>.stride / 1024) KB for \(items) items)
+            (\(items) items)
             """)
         #if !DEBUG // debug builds are ~50x slower; run `swift test -c release` for the budget
         #expect(elapsed < .milliseconds(250))
@@ -46,13 +64,14 @@ enum Fixture {
     }
 
     @Test func contents() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, url) = try await Fixture.catalog.value
+        let apiKeys = BrickStoreCatalogSource.apiKeys(forCatalogAt: url)
         print("""
             Generated \(db.generationDate), changelog id \(db.latestChangelogID): \
             \(db.itemChangelog.count) item / \(db.colorChangelog.count) color changes, \
             \(db.relationships.count) relationships / \(db.relationshipMatches.count) matches, \
             \(db.itemTypes.count) types, \(db.categories.count) categories, \(db.colors.count) colors, \
-            \(db.ldrawExtraColors.count) LDraw colors, \(db.items.count) items, \(db.apiKeys.count) API keys, \
+            \(db.ldrawExtraColors.count) LDraw colors, \(db.items.count) items, \(apiKeys.count) API keys, \
             quirks \(db.apiQuirks.map(\.rawValue).sorted())
             """)
 
@@ -64,12 +83,12 @@ enum Fixture {
         #expect(db.items.count > 100_000)
         #expect(!db.itemChangelog.isEmpty && !db.colorChangelog.isEmpty)
         #expect(!db.relationships.isEmpty && !db.relationshipMatches.isEmpty)
-        #expect(!db.apiKeys.isEmpty)
-        #expect(db.apiKeys.values.allSatisfy { $0.allSatisfy(\.isASCII) })
+        #expect(apiKeys["affiliate"] != nil)
+        #expect(apiKeys.values.allSatisfy { $0.allSatisfy(\.isASCII) })
     }
 
     @Test func colorsAndCategories() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let black = try #require(db.color(id: 11))
         #expect(black.name == "Black")
         #expect(black.rgb.map { Int($0.red) + Int($0.green) + Int($0.blue) } ?? 999 < 150) // #2E2E2E
@@ -85,7 +104,7 @@ enum Fixture {
     }
 
     @Test func itemsAreSortedAndFindable() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let items = db.items
         for (a, b) in zip(items, items.dropFirst()) {
             let ka = (a.itemType!.code, Array(a.id.utf8)), kb = (b.itemType!.code, Array(b.id.utf8))
@@ -99,7 +118,7 @@ enum Fixture {
     }
 
     @Test func brick2x4() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let brick = try #require(db.item(typeID: "P", id: "3001"))
         #expect(brick.name == "Brick 2 x 4")
         #expect(brick.itemTypeAndID == "P3001")
@@ -120,7 +139,7 @@ enum Fixture {
 
     /// An end year that's the catalog's own year means still in production.
     @Test func productionYears() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let brick = try #require(db.item(typeID: "P", id: "3001"))
         #expect(brick.isInProduction)
         #expect(brick.yearsText == "1976+")
@@ -132,7 +151,7 @@ enum Fixture {
     }
 
     @Test func setInventory() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let set = try #require(db.item(typeID: "S", id: "6020-1")) // Magic Shop, 1993
         #expect(set.yearReleased == 1993)
         #expect(set.hasInventory)
@@ -143,7 +162,7 @@ enum Fixture {
     }
 
     @Test func dimensionsAndRelationships() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let plate = try #require(db.item(typeID: "P", id: "3020")) // Plate 2 x 4
         let dims = try #require(plate.dimensions.first)
         #expect(Set([dims.x, dims.y]) == [2, 4])
@@ -157,7 +176,7 @@ enum Fixture {
     }
 
     @Test func changelog() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let entry = try #require(db.itemChangelog.last)
         #expect(entry.fromItemTypeID != nil && entry.toItemTypeID != nil)
         #expect(entry.date > Date(timeIntervalSince1970: 1_000_000_000))
@@ -166,7 +185,7 @@ enum Fixture {
     }
 }
 
-@Suite struct DatabaseFormatTests {
+@Suite struct BrickStoreDatabaseTests {
     let dir: URL = {
         let d = FileManager.default.temporaryDirectory.appending(path: "BrickStoreKitTests-\(UUID())")
         try! FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
@@ -176,15 +195,41 @@ enum Fixture {
     @Test func rejectsWrongMagic() throws {
         let url = dir.appending(path: "bad")
         try Data(repeating: 0x41, count: 64).write(to: url)
-        #expect { try BrickLink.Database(contentsOf: url) } throws: { "\($0)".contains("magic") }
+        #expect { try BrickStoreDatabase(contentsOf: url) } throws: { "\($0)".contains("magic") }
+        #expect { try BrickLink.Catalog(contentsOf: url) } throws: { "\($0)".contains("magic") }
     }
 
     @Test func rejectsTruncatedFile() async throws {
-        let (_, source) = try await Fixture.database.value
+        let source = try await Fixture.database.value
         let url = dir.appending(path: "truncated")
         let handle = try FileHandle(forReadingFrom: source)
         try handle.read(upToCount: 4_000_000)!.write(to: url)
-        #expect(throws: BrickLink.DatabaseError.self) { try BrickLink.Database(contentsOf: url) }
+        #expect(throws: BrickStoreDatabase.Error.self) { try BrickStoreDatabase(contentsOf: url) }
+    }
+
+    /// The conversion keeps every item (and so every index) and its fields.
+    @Test func conversionKeepsItems() async throws {
+        let database = try BrickStoreDatabase(contentsOf: try await Fixture.database.value)
+        let (catalog, _) = try await Fixture.catalog.value
+        #expect(catalog.items.count == database.itemRecords.count)
+        #expect(catalog.colors == database.colors)
+        #expect(catalog.categories == database.categories)
+        #expect(catalog.itemTypes == database.itemTypes)
+        #expect(catalog.latestChangelogID == database.latestChangelogID)
+        #expect(catalog.apiQuirks == database.apiQuirks)
+        for index in stride(from: 0, to: database.itemRecords.count, by: 101) {
+            let expected = try database.item(at: index), item = catalog.items[index]
+            #expect(item.id == expected.id && item.name == expected.name)
+            #expect(item.itemTypeIndex == expected.itemTypeIndex && item.defaultColorIndex == expected.defaultColorIndex)
+            #expect(item.yearReleased == expected.yearReleased && Float(item.weight) == Float(expected.weight))
+            #expect(item.categoryIndexes.map(Int.init) == expected.categoryIndexes)
+            #expect(item.knownColorIndexes.map(Int.init) == expected.knownColorIndexes)
+            #expect(Array(item.consistsOf) == expected.consistsOf)
+            #expect(Array(item.pccs) == expected.pccs.sorted { $0.code < $1.code })
+            #expect(Array(item.dimensions) == expected.dimensions)
+            #expect(item.alternateIDs == expected.alternateIDs)
+            #expect(item.appearsIn().map { $0.entries.map(\.itemIndex) } == expected.appearsIn.filter { !$0.entries.isEmpty }.map { $0.entries.map(\.itemIndex) })
+        }
     }
 
     @Test func decompressVerifiesChecksum() throws {
@@ -196,12 +241,12 @@ enum Fixture {
 
         let good = dir.appending(path: "good.lzma"), out = dir.appending(path: "out")
         try (Data(SHA512.hash(data: payload)) + compressed).write(to: good)
-        try BrickLink.Database.decompress(from: good, to: out)
+        try BrickStoreCatalogSource.decompress(from: good, to: out)
         #expect(try Data(contentsOf: out) == payload)
 
         let bad = dir.appending(path: "bad.lzma")
         try (Data(repeating: 0, count: 64) + compressed).write(to: bad)
-        #expect(throws: BrickLink.DatabaseError.self) { try BrickLink.Database.decompress(from: bad, to: out) }
+        #expect(throws: BrickStoreDatabase.Error.self) { try BrickStoreCatalogSource.decompress(from: bad, to: out) }
     }
 
     @Test func halfFloats() {

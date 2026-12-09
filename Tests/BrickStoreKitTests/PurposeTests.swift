@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 @Suite struct PurposeTests {
@@ -22,7 +24,7 @@ import Testing
             inventory.purpose = purpose
             let data = inventory.bsxData(changelogID: 0)
             #expect(text(data).contains("<Inventory Currency=\"USD\" Purpose=\"\(purpose.rawValue)\">"))
-            let read = try BrickLink.Inventory(bsx: data, database: nil)
+            let read = try BrickLink.Inventory(bsx: data, catalog: nil)
             #expect(read.recordedPurpose == purpose)
             #expect(read.purpose == purpose)
             #expect(read.lots.map(\.have) == [12])
@@ -33,7 +35,7 @@ import Testing
     /// Desktop BrickStore files don't record a purpose: it's inferred, and a re-save writes none.
     @Test func filesWithoutPurposeInferItAndStayByteCompatible() throws {
         let data = try fixture("imported.bsx")
-        let inventory = try BrickLink.Inventory(bsx: data, database: nil)
+        let inventory = try BrickLink.Inventory(bsx: data, catalog: nil)
         #expect(inventory.recordedPurpose == nil)
         #expect(inventory.purpose == .store) // it has lot ids
         #expect(!text(inventory.bsxData(changelogID: fixtureChangelogID)).contains("Purpose="))
@@ -48,7 +50,7 @@ import Testing
     }
 
     @Test func importInfersPurpose() throws {
-        let store = try BrickLink.importXML(fixture("input.xml"), database: nil)
+        let store = try BrickLink.importXML(fixture("input.xml"), catalog: nil)
         #expect(store.purpose == .store)
         #expect(store.inventory.recordedPurpose == .store)
 
@@ -56,14 +58,14 @@ import Testing
             <INVENTORY><ITEM><ITEMID>3001</ITEMID><ITEMTYPE>P</ITEMTYPE><COLOR>5</COLOR>\
             <MINQTY>40</MINQTY><QTYFILLED>12</QTYFILLED></ITEM></INVENTORY>
             """.utf8)
-        let build = try BrickLink.importXML(wanted, database: nil)
+        let build = try BrickLink.importXML(wanted, catalog: nil)
         #expect(build.purpose == .build)
         #expect(build.lots.map(\.quantity) == [40] && build.lots.map(\.have) == [12])
 
         let plain = Data("<INVENTORY><ITEM><ITEMID>3001</ITEMID><ITEMTYPE>P</ITEMTYPE><COLOR>5</COLOR><QTY>2</QTY></ITEM></INVENTORY>".utf8)
-        #expect(try BrickLink.importXML(plain, database: nil).purpose == .collection)
-        #expect(try BrickLink.importXML(plain, source: .store, database: nil).purpose == .store)
-        #expect(try BrickLink.importInventory(plain, format: .brickLinkXML, database: nil).purpose == .collection)
+        #expect(try BrickLink.importXML(plain, catalog: nil).purpose == .collection)
+        #expect(try BrickLink.importXML(plain, source: .store, catalog: nil).purpose == .store)
+        #expect(try BrickLink.importInventory(plain, format: .brickLinkXML, catalog: nil).purpose == .collection)
     }
 
     @Test func haveIsNotAStoreChangeButIsKept() {
@@ -93,15 +95,15 @@ import Testing
     @Test func newInventoriesAreCollectionsAndImportsRecordTheirPurpose() async throws {
         let folder = try TemporaryFolder()
         let library = Library(folderURL: folder.url.appending(path: "Library"))
-        let database = DatabaseStore(directory: folder.url.appending(path: "DB"), remote: URL(string: "https://invalid.invalid/db")!)
-        let workspace = Workspace(database: database, library: library,
+        let catalog = CatalogStore(source: BrickStoreCatalogSource(remote: URL(string: "https://invalid.invalid/db")!), directory: folder.url.appending(path: "DB"))
+        let workspace = Workspace(catalog: catalog, library: library,
                                   recents: RecentFiles(defaults: UserDefaults(suiteName: "BrickStoreKitTests-\(UUID().uuidString)")!),
                                   account: BrickLinkAccount(credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil),
                                   brickLinkFolderURL: folder.url.appending(path: "BrickLink"))
 
         let id = try await workspace.newInventory(named: "Untitled")
         let document = try #require(workspace.document(for: id))
-        await document.load(database: nil)
+        await document.load(catalog: nil)
         #expect(document.inventory.recordedPurpose == .collection)
         #expect(document.canChangePurpose)
 
@@ -109,17 +111,17 @@ import Testing
         #expect(document.purpose == .build && document.undoActionName == "Change Purpose")
         await document.save()
         let url = try #require(library.url(forFileName: "Untitled.bsx"))
-        #expect(try BrickLink.Inventory(bsx: Data(contentsOf: url), database: nil).purpose == .build)
+        #expect(try BrickLink.Inventory(bsx: Data(contentsOf: url), catalog: nil).purpose == .build)
         document.undo()
         #expect(document.purpose == .collection)
 
         // An inferred purpose is recorded when saved to the library, so it can't flip later.
-        let imported = try BrickLink.importXML(fixture("input.xml"), database: nil)
+        let imported = try BrickLink.importXML(fixture("input.xml"), catalog: nil)
         var inventory = imported.inventory
         inventory.recordedPurpose = nil
         let saved = try await workspace.saveToLibrary(inventory, named: "Upload")
         guard case let .library(fileName) = saved else { Issue.record("not a library id"); return }
         let savedURL = try #require(library.url(forFileName: fileName))
-        #expect(try BrickLink.Inventory(bsx: Data(contentsOf: savedURL), database: nil).recordedPurpose == .store)
+        #expect(try BrickLink.Inventory(bsx: Data(contentsOf: savedURL), catalog: nil).recordedPurpose == .store)
     }
 }

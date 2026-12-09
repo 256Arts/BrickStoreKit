@@ -2,6 +2,8 @@ import Compression
 import CryptoKit
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 /// Serves canned responses; tests run serialized so a static handler is fine.
@@ -31,37 +33,48 @@ func packed(_ payload: Data, corruptHash: Bool = false) throws -> Data {
     return out + compressed
 }
 
-@Suite(.serialized) struct DatabaseUpdateTests {
+@Suite(.serialized) struct CatalogUpdateTests {
     let dir = URL.temporaryDirectory.appending(path: "BSKUpdate-\(UUID().uuidString)")
     let remote = URL(string: "https://example.test/db.lzma")!
     var file: URL { dir.appending(path: "db") }
+    var etagURL: URL { dir.appending(path: "db.db.lzma.etag") }
     let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.protocolClasses = [StubProtocol.self]
         return URLSession(configuration: c)
     }()
-    let accept: @Sendable (URL) throws -> Void = { _ in }
 
     func serve(_ body: Data, code: Int = 200, headers: [String: String] = ["ETag": "\"v1\"", "Last-Modified": "Mon, 01 Jan 2026 00:00:00 GMT"]) {
         StubProtocol.requests = []
         StubProtocol.handler = { _ in (code, headers, body) }
     }
 
+    /// Downloads, unpacks and installs `remote` as `file`, without checking that it's a database.
+    func update() async throws -> BrickLink.CatalogUpdateResult {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let partial = dir.appending(path: ".db.partial")
+        defer { try? FileManager.default.removeItem(at: partial) }
+        return try await ConditionalDownload(remote: remote, fileURL: file).run(force: false, session: session) { lzma in
+            try BrickStoreCatalogSource.decompress(from: lzma, to: partial)
+            try ConditionalDownload.replace(file, with: partial) { _ in }
+        }
+    }
+
     @Test func installsAndStoresValidators() async throws {
         defer { try? FileManager.default.removeItem(at: dir) }
         serve(try packed(Data("one".utf8)))
-        let r = try await BrickLink.Database.update(at: file, from: remote, session: session, validate: accept)
+        let r = try await update()
         #expect(r == .updated)
         #expect(try Data(contentsOf: file) == Data("one".utf8))
-        #expect(try String(contentsOf: file.appendingPathExtension("etag"), encoding: .utf8) == "\"v1\"")
+        #expect(try String(contentsOf: etagURL, encoding: .utf8) == "\"v1\"")
     }
 
     @Test func conditionalRequestAndNotModified() async throws {
         defer { try? FileManager.default.removeItem(at: dir) }
         serve(try packed(Data("one".utf8)))
-        _ = try await BrickLink.Database.update(at: file, from: remote, session: session, validate: accept)
+        _ = try await update()
         serve(Data(), code: 304)
-        let r = try await BrickLink.Database.update(at: file, from: remote, session: session, validate: accept)
+        let r = try await update()
         #expect(r == .notModified)
         let req = try #require(StubProtocol.requests.last)
         #expect(req.value(forHTTPHeaderField: "If-None-Match") == "\"v1\"")
@@ -71,48 +84,59 @@ func packed(_ payload: Data, corruptHash: Bool = false) throws -> Data {
     @Test func swapReplacesOldFile() async throws {
         defer { try? FileManager.default.removeItem(at: dir) }
         serve(try packed(Data("one".utf8)))
-        _ = try await BrickLink.Database.update(at: file, from: remote, session: session, validate: accept)
+        _ = try await update()
         serve(try packed(Data("two".utf8)), headers: ["ETag": "\"v2\""])
-        _ = try await BrickLink.Database.update(at: file, from: remote, session: session, validate: accept)
+        _ = try await update()
         #expect(try Data(contentsOf: file) == Data("two".utf8))
-        #expect(!FileManager.default.fileExists(atPath: file.appendingPathExtension("lastmodified").path))
+        #expect(!FileManager.default.fileExists(atPath: dir.appending(path: "db.db.lzma.lastmodified").path))
     }
 
-    @Test func failuresKeepOldDatabase() async throws {
+    @Test func failuresKeepOldCatalog() async throws {
         defer { try? FileManager.default.removeItem(at: dir) }
         serve(try packed(Data("one".utf8)))
-        _ = try await BrickLink.Database.update(at: file, from: remote, session: session, validate: accept)
+        _ = try await update()
 
         serve(try packed(Data("bad".utf8), corruptHash: true), headers: ["ETag": "\"v2\""])
-        await #expect(throws: BrickLink.DatabaseError.self) {
-            _ = try await BrickLink.Database.update(at: file, from: remote, session: session, validate: accept)
-        }
+        await #expect(throws: BrickStoreDatabase.Error.self) { _ = try await update() }
         serve(Data(), code: 500)
-        await #expect(throws: BrickLink.DatabaseError.self) {
-            _ = try await BrickLink.Database.update(at: file, from: remote, session: session, validate: accept)
-        }
-        // Not a database: the default validator rejects it before the swap.
+        await #expect(throws: BrickLink.CatalogError.self) { _ = try await update() }
+        // Not a BrickStore database: the source rejects it before the swap.
         serve(try packed(Data("not a database".utf8)), headers: ["ETag": "\"v3\""])
-        await #expect(throws: (any Error).self) {
-            _ = try await BrickLink.Database.update(at: file, from: remote, session: session)
+        await #expect(throws: BrickStoreDatabase.Error.self) {
+            _ = try await BrickStoreCatalogSource(remote: remote).update(catalogAt: file, force: false, session: session)
         }
         #expect(try Data(contentsOf: file) == Data("one".utf8))
-        #expect(try String(contentsOf: file.appendingPathExtension("etag"), encoding: .utf8) == "\"v1\"")
-        #expect(!FileManager.default.fileExists(atPath: dir.appending(path: ".db.partial").path))
+        #expect(try String(contentsOf: etagURL, encoding: .utf8) == "\"v1\"")
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".partial") }
+        #expect(leftovers.isEmpty)
     }
 
-    @MainActor @Test func storeKeepsOldDatabaseOnFailedUpdate() async throws {
+    /// A real download: BrickStore's database converted and installed with its API keys.
+    @Test func sourceConvertsDatabase() async throws {
         defer { try? FileManager.default.removeItem(at: dir) }
-        let (real, realURL) = try await Fixture.database.value
+        let database = try Data(contentsOf: try await Fixture.database.value)
+        serve(try packed(database))
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let store = DatabaseStore(directory: dir, remote: remote, session: session)
+        let url = dir.appending(path: BrickLink.Catalog.fileName)
+        let r = try await BrickStoreCatalogSource(remote: remote).update(catalogAt: url, force: false, session: session)
+        #expect(r == .updated)
+        let catalog = try BrickLink.Catalog(contentsOf: url)
+        #expect(catalog.item(typeID: "P", id: "3001")?.name == "Brick 2 x 4")
+        #expect(BrickStoreCatalogSource.apiKeys(forCatalogAt: url)["affiliate"] != nil)
+    }
+
+    @MainActor @Test func storeKeepsOldCatalogOnFailedUpdate() async throws {
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (real, realURL) = try await Fixture.catalog.value
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let store = CatalogStore(source: BrickStoreCatalogSource(remote: remote), directory: dir, session: session)
         try FileManager.default.copyItem(at: realURL, to: store.fileURL)
         serve(Data(), code: 500)
         store.start()
-        #expect(store.state != .loading || store.database != nil)
+        #expect(store.state != .loading || store.catalog != nil)
         await store.checkForUpdates().value
         guard case .error = store.state else { Issue.record("expected error, got \(store.state)"); return }
-        #expect(store.database?.items.count == real.items.count)
+        #expect(store.catalog?.items.count == real.items.count)
         #expect(store.lastUpdated != nil)
 
         serve(Data(), code: 304)

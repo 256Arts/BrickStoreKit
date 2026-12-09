@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 @MainActor @Suite struct MCPJSONRPCTests {

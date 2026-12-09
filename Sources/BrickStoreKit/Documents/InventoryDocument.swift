@@ -103,13 +103,13 @@ public final class InventoryDocument {
     // MARK: Loading
 
     /// Reads the file. Reloading drops the undo history (the old steps no longer apply).
-    public func load(database: BrickLink.Database?) async {
+    public func load(catalog: BrickLink.Catalog?) async {
         let url = fileURL
         do {
             let (inventory, report, modified) = try await Task.detached {
                 let (data, modified) = try FileCoordination.read(url)
                 var report = BrickLink.ParseReport()
-                var inventory = try BrickLink.Inventory(bsx: data, database: database, creationDate: modified, report: &report)
+                var inventory = try BrickLink.Inventory(bsx: data, catalog: catalog, creationDate: modified, report: &report)
                 inventory.fileURL = url
                 return (inventory, report, modified)
             }.value
@@ -241,11 +241,11 @@ public final class InventoryDocument {
     }
 
     /// The file changed on disk (e.g. synced from another device). Reloads when nothing would be lost.
-    func fileDidChange(modificationDate: Date?, database: BrickLink.Database?) async {
+    func fileDidChange(modificationDate: Date?, catalog: BrickLink.Catalog?) async {
         guard state != .loading, !hasUnsavedChanges, saveTask == nil,
               let modificationDate,
               // Metadata dates can be rounded differently from our own write's.
               abs(modificationDate.timeIntervalSince(fileModificationDate ?? .distantPast)) > 1 else { return }
-        await load(database: database)
+        await load(catalog: catalog)
     }
 }

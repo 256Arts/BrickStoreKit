@@ -95,7 +95,7 @@ extension BrickLink.Cart {
 
     /// A store cart from `getStoreCart.ajax` (`Carts::parseSellerCart`). Unlike upstream, lots with
     /// items or colors the catalog doesn't know are kept as `incomplete` (and counted in the report).
-    static func parseStoreCart(_ data: Data, database: BrickLink.Database?) throws -> (lots: [BrickLink.Lot], report: BrickLink.ParseReport) {
+    static func parseStoreCart(_ data: Data, catalog: BrickLink.Catalog?) throws -> (lots: [BrickLink.Lot], report: BrickLink.ParseReport) {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw BrickLink.AccountError.invalidResponse("the cart is not valid JSON")
         }
@@ -114,7 +114,7 @@ extension BrickLink.Cart {
             lot.quantity = cartItem.int("cartQty")
             lot.price = nativeAmount(cartItem.string("nativePrice"))
             lot.comments = cartItem.string("invDescription").trimmingCharacters(in: .whitespacesAndNewlines)
-            if let database { report.count(database.resolve(&lot)) }
+            if let catalog { report.count(catalog.resolve(&lot)) }
             if lot.itemType?.hasSubConditions ?? (lot.itemTypeID == "S") {
                 switch cartItem.string("invComplete") {
                 case "Complete": lot.subCondition = .complete

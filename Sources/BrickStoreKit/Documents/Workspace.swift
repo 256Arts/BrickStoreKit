@@ -5,7 +5,7 @@ import Observation
 /// inventories (one `InventoryDocument` per inventory, however many windows show it).
 @MainActor @Observable
 public final class Workspace {
-    public let database: DatabaseStore
+    public let catalog: CatalogStore
     public let library: Library
     public let recents: RecentFiles
     public let account: BrickLinkAccount
@@ -29,14 +29,14 @@ public final class Workspace {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var priceGuideCache: BrickLink.PriceGuideCache?
     @ObservationIgnored private var catalogIndex: BrickLink.CatalogIndex?
-    @ObservationIgnored private var pendingCatalogIndex: (database: BrickLink.Database, task: Task<BrickLink.CatalogIndex, Never>)?
+    @ObservationIgnored private var pendingCatalogIndex: (catalog: BrickLink.Catalog, task: Task<BrickLink.CatalogIndex, Never>)?
 
-    public init(database: DatabaseStore = DatabaseStore(), library: Library = Library(), recents: RecentFiles = RecentFiles(),
+    public init(catalog: CatalogStore = Workspace.defaultCatalogStore(), library: Library = Library(), recents: RecentFiles = RecentFiles(),
                 account: BrickLinkAccount = BrickLinkAccount(), pictures: BrickLink.PictureCache = BrickLink.PictureCache(),
                 exchangeRates: ExchangeRates = ExchangeRates(),
                 pickProgress: PickProgress? = nil,
                 brickLinkFolderURL: URL = Workspace.defaultBrickLinkFolderURL) {
-        self.database = database
+        self.catalog = catalog
         self.library = library
         self.recents = recents
         self.account = account
@@ -45,7 +45,7 @@ public final class Workspace {
         self.pickProgress = pickProgress ?? PickProgress()
         self.brickLinkFolderURL = brickLinkFolderURL
         brickLinkCopies = Self.loadBrickLinkIndex(in: brickLinkFolderURL)
-        account.database = { [weak self] in await self?.loadedDatabase() }
+        account.catalog = { [weak self] in await self?.loadedCatalog() }
         library.onItemsChanged = { [weak self] items in self?.libraryDidChange(items) }
     }
 
@@ -53,7 +53,7 @@ public final class Workspace {
     public func start() async {
         guard !started else { return await library.start() }
         started = true
-        database.start()
+        catalog.start()
         Task { try? await exchangeRates.updateIfNeeded() }
         await account.start()
         await library.start()
@@ -78,9 +78,9 @@ public final class Workspace {
             document.customTitle = copy.title
             document.defaultPurpose = purpose(for: source)
         }
-        document.changelogID = { [weak self] in self?.database.database?.latestChangelogID ?? 0 }
+        document.changelogID = { [weak self] in self?.catalog.catalog?.latestChangelogID ?? 0 }
         documents[id] = document
-        Task { await document.load(database: await loadedDatabase()) }
+        Task { await document.load(catalog: await loadedCatalog()) }
         return document
     }
 
@@ -108,23 +108,30 @@ public final class Workspace {
         return .recent(entry.id)
     }
 
+    /// The catalog from BrickStore's database, in `Application Support/BrickStoreKit`.
+    public static func defaultCatalogStore() -> CatalogStore {
+        CatalogStore(source: BrickStoreCatalogSource(),
+                     directory: URL.applicationSupportDirectory.appending(path: "BrickStoreKit", directoryHint: .isDirectory))
+    }
+
     /// Waits for the catalog to finish its first load, so inventories resolve their items. Gives
     /// up (returning `nil`) if it can't be loaded — lots then stay incomplete but round-trip intact.
-    public func loadedDatabase() async -> BrickLink.Database? {
-        let store = database
+    public func loadedCatalog() async -> BrickLink.Catalog? {
+        let store = catalog
         for await state in Observations({ @MainActor in store.state }) where state != .loading {
             break
         }
-        return store.database
+        return store.catalog
     }
 
     /// The shared price guide cache (using the catalog's affiliate API key), created once the catalog
     /// is loaded; `nil` if it can't be loaded.
     public func priceGuides() async -> BrickLink.PriceGuideCache? {
         if let priceGuideCache { return priceGuideCache }
-        guard let database = await loadedDatabase() else { return nil }
+        guard await loadedCatalog() != nil else { return nil }
         if let priceGuideCache { return priceGuideCache }
-        let cache = BrickLink.PriceGuideCache(database: database)
+        let key = BrickStoreCatalogSource.apiKeys(forCatalogAt: catalog.fileURL)["affiliate"]
+        let cache = BrickLink.PriceGuideCache(provider: key.map { AffiliatePriceGuideProvider(apiKey: $0) })
         priceGuideCache = cache
         return cache
     }
@@ -132,13 +139,13 @@ public final class Workspace {
     /// The catalog search index for the item browser, built off the main actor on first use and
     /// again after a catalog update; `nil` if the catalog can't be loaded.
     public func catalogIndex() async -> BrickLink.CatalogIndex? {
-        guard let database = await loadedDatabase() else { return nil }
-        if let catalogIndex, catalogIndex.database === database { return catalogIndex }
-        if let pending = pendingCatalogIndex, pending.database === database { return await pending.task.value }
-        let task = Task.detached(priority: .userInitiated) { BrickLink.CatalogIndex(database: database) }
-        pendingCatalogIndex = (database, task)
+        guard let catalog = await loadedCatalog() else { return nil }
+        if let catalogIndex, catalogIndex.catalog === catalog { return catalogIndex }
+        if let pending = pendingCatalogIndex, pending.catalog === catalog { return await pending.task.value }
+        let task = Task.detached(priority: .userInitiated) { BrickLink.CatalogIndex(catalog: catalog) }
+        pendingCatalogIndex = (catalog, task)
         let index = await task.value
-        if pendingCatalogIndex?.database === database {
+        if pendingCatalogIndex?.catalog === catalog {
             catalogIndex = index
             pendingCatalogIndex = nil
         }
@@ -168,7 +175,7 @@ public final class Workspace {
         let currency = currencyCode ?? Locale.current.currency?.identifier ?? "USD"
         var inventory = BrickLink.Inventory(currencyCode: currency)
         inventory.purpose = purpose
-        let data = inventory.bsxData(changelogID: database.database?.latestChangelogID ?? 0)
+        let data = inventory.bsxData(changelogID: catalog.catalog?.latestChangelogID ?? 0)
         return try await library.create(named: name, data: data).id
     }
 
@@ -193,7 +200,7 @@ public final class Workspace {
         await library.start()
         var inventory = inventory
         inventory.purpose = inventory.purpose
-        let changelogID = database.database?.latestChangelogID ?? 0
+        let changelogID = catalog.catalog?.latestChangelogID ?? 0
         return try await library.create(named: name, data: inventory.bsxData(changelogID: changelogID)).id
     }
 
@@ -226,7 +233,7 @@ public final class Workspace {
     private func libraryDidChange(_ items: [Library.Item]) {
         for item in items {
             guard let document = documents[item.id] else { continue }
-            Task { await document.fileDidChange(modificationDate: item.modificationDate, database: database.database) }
+            Task { await document.fileDidChange(modificationDate: item.modificationDate, catalog: catalog.catalog) }
         }
     }
 }

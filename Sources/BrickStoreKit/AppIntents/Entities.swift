@@ -130,18 +130,18 @@ public struct ColorEntityQuery: EnumerableEntityQuery {
 
     @MainActor
     public func entities(for identifiers: [Int]) async throws -> [ColorEntity] {
-        let db = try await workspace.actions.database()
+        let db = try await workspace.actions.catalog()
         return identifiers.compactMap { db.color(id: UInt32($0)).map(ColorEntity.init) }
     }
 
     @MainActor
     public func allEntities() async throws -> [ColorEntity] {
-        try await workspace.actions.database().colors.sorted(by: .name).map(ColorEntity.init)
+        try await workspace.actions.catalog().colors.sorted(by: .name).map(ColorEntity.init)
     }
 
     @MainActor
     public func suggestedEntities() async throws -> [ColorEntity] {
-        try await workspace.actions.database().colors.sorted(by: .popularity).prefix(20).map(ColorEntity.init)
+        try await workspace.actions.catalog().colors.sorted(by: .popularity).prefix(20).map(ColorEntity.init)
     }
 }
 

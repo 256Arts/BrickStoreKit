@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 func fixture(_ name: String) throws -> Data {
@@ -109,13 +111,13 @@ let fixtureChangelogID: UInt32 = 464_939
     @Test(arguments: ["imported.bsx", "edited.bsx", "escaping.bsx", "eur-markers-qt.bsx", "legacy-usd-qt.bsx"])
     func roundTripWithoutCatalogIsByteIdentical(_ name: String) throws {
         let data = try fixture(name)
-        let inventory = try BrickLink.Inventory(bsx: data, database: nil)
+        let inventory = try BrickLink.Inventory(bsx: data, catalog: nil)
         #expect(inventory.lots.allSatisfy { $0.isIncomplete })
         #expect(text(inventory.bsxData(changelogID: fixtureChangelogID)) == roundTripped(data))
     }
 
     @Test func unknownItemsKeepTheirReferences() throws {
-        let inventory = try BrickLink.Inventory(bsx: try fixture("imported.bsx"), database: nil)
+        let inventory = try BrickLink.Inventory(bsx: try fixture("imported.bsx"), catalog: nil)
         let unknown = try #require(inventory.lots.first { $0.itemID == "zzz-not-a-part" })
         #expect(unknown.itemTypeID == "P")
         #expect(unknown.colorID == 5)
@@ -125,13 +127,13 @@ let fixtureChangelogID: UInt32 = 464_939
 
     @Test func rejectsOtherDocuments() {
         #expect(throws: BrickLink.InventoryFormatError.self) {
-            try BrickLink.Inventory(bsx: Data("<INVENTORY/>".utf8), database: nil)
+            try BrickLink.Inventory(bsx: Data("<INVENTORY/>".utf8), catalog: nil)
         }
         #expect(throws: BrickLink.InventoryFormatError.self) {
-            try BrickLink.Inventory(bsx: Data("<BrickStoreXML><Inventory><Lot/></Inventory></BrickStoreXML>".utf8), database: nil)
+            try BrickLink.Inventory(bsx: Data("<BrickStoreXML><Inventory><Lot/></Inventory></BrickStoreXML>".utf8), catalog: nil)
         }
         #expect(throws: BrickLink.XMLError.self) {
-            try BrickLink.Inventory(bsx: Data("<BrickStoreXML><Inventory>".utf8), database: nil)
+            try BrickLink.Inventory(bsx: Data("<BrickStoreXML><Inventory>".utf8), catalog: nil)
         }
     }
 }
@@ -141,18 +143,18 @@ let fixtureChangelogID: UInt32 = 464_939
 @Suite struct InventoryCatalogTests {
     @Test(arguments: ["imported.bsx", "edited.bsx", "escaping.bsx", "eur-markers-qt.bsx", "legacy-usd-qt.bsx"])
     func roundTripIsByteIdentical(_ name: String) async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let data = try fixture(name)
         var report = BrickLink.ParseReport()
-        let inventory = try BrickLink.Inventory(bsx: data, database: db, report: &report)
+        let inventory = try BrickLink.Inventory(bsx: data, catalog: db, report: &report)
         #expect(report.fixedLotCount == 0)
         #expect(text(inventory.bsxData(changelogID: fixtureChangelogID)) == roundTripped(data))
     }
 
     @Test func importedFixtureResolves() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         var report = BrickLink.ParseReport()
-        let inventory = try BrickLink.Inventory(bsx: try fixture("imported.bsx"), database: db, report: &report)
+        let inventory = try BrickLink.Inventory(bsx: try fixture("imported.bsx"), catalog: db, report: &report)
         #expect(report.invalidLotCount == 2)
         #expect(inventory.lots.filter(\.isIncomplete).map(\.itemID) == ["zzz-not-a-part", "3001"])
 
@@ -173,8 +175,8 @@ let fixtureChangelogID: UInt32 = 464_939
 
     /// BrickLink XML import → .bsx matches what the desktop app wrote for the same file.
     @Test func brickLinkXMLImportMatchesDesktop() async throws {
-        let (db, _) = try await Fixture.database.value
-        let result = try BrickLink.importXML(try fixture("input.xml"), database: db)
+        let (db, _) = try await Fixture.catalog.value
+        let result = try BrickLink.importXML(try fixture("input.xml"), catalog: db)
         #expect(result.report.invalidLotCount == 2)
         #expect(result.currencyCode == "USD")
         // The purpose attribute is BrickStore Swift's only addition (the desktop app ignores it).
@@ -183,12 +185,12 @@ let fixtureChangelogID: UInt32 = 464_939
     }
 
     @Test func massUploadExportMatchesDesktop() async throws {
-        let (db, _) = try await Fixture.database.value
-        let inventory = try BrickLink.Inventory(bsx: try fixture("imported.bsx"), database: db)
-        #expect(inventory.lots.brickLinkXML(database: db) == text(try fixture("imported-export.xml")))
+        let (db, _) = try await Fixture.catalog.value
+        let inventory = try BrickLink.Inventory(bsx: try fixture("imported.bsx"), catalog: db)
+        #expect(inventory.lots.brickLinkXML(catalog: db) == text(try fixture("imported-export.xml")))
 
         // and BrickStore's export reads back to the same lots
-        let reimported = try BrickLink.importXML(try fixture("imported-export.xml"), database: db)
+        let reimported = try BrickLink.importXML(try fixture("imported-export.xml"), catalog: db)
         let exported = inventory.lots.filter { !$0.isIncomplete }
         #expect(reimported.lots.count == exported.count)
         for (a, b) in zip(reimported.lots, exported) {
@@ -199,15 +201,15 @@ let fixtureChangelogID: UInt32 = 464_939
     }
 
     @Test func differenceBaseAndMassUpdate() async throws {
-        let (db, _) = try await Fixture.database.value
-        let inventory = try BrickLink.Inventory(bsx: try fixture("edited.bsx"), database: db)
+        let (db, _) = try await Fixture.catalog.value
+        let inventory = try BrickLink.Inventory(bsx: try fixture("edited.bsx"), catalog: db)
         #expect(inventory.changedLots.map(\.itemID) == ["3001", "3001", "75192-1"])
         let base = inventory.differenceBase(for: inventory.lots[0])
         #expect(base.quantity == 120 && base.price == 0.125 && base.customWeight == 2.5)
         #expect(base.comments == "Größe & Farbe <b>bold</b> 🧱")
 
         // The excluded set isn't sent; the lot added in the desktop app has no changes.
-        #expect(inventory.brickLinkUpdateXML(database: db) == """
+        #expect(inventory.brickLinkUpdateXML(catalog: db) == """
             <INVENTORY><ITEM><LOTID>123456789</LOTID><QTY>-20</QTY><PRICE>0.150</PRICE>\
             <DESCRIPTION>changed</DESCRIPTION></ITEM><ITEM><LOTID>0</LOTID><CONDITION>N</CONDITION>\
             <RETAIN>N</RETAIN><STOCKROOM>N</STOCKROOM></ITEM></INVENTORY>
@@ -216,15 +218,15 @@ let fixtureChangelogID: UInt32 = 464_939
         var sold = inventory
         sold.lots[0].quantity = 0
         sold.lots[0].tierPrices[2].price = 0.08
-        #expect(sold.brickLinkUpdateXML(database: db).hasPrefix("""
+        #expect(sold.brickLinkUpdateXML(catalog: db).hasPrefix("""
             <INVENTORY><ITEM><LOTID>123456789</LOTID><DELETE/><PRICE>0.150</PRICE><DESCRIPTION>changed</DESCRIPTION>\
             <TQ1>50</TQ1><TP1>0.110</TP1><TQ2>100</TQ2><TP2>0.100</TP2><TQ3>500</TQ3><TP3>0.080</TP3></ITEM>
             """))
     }
 
     @Test func handWrittenFileMatchesDesktopResave() async throws {
-        let (db, _) = try await Fixture.database.value
-        let inventory = try BrickLink.Inventory(bsx: try fixture("eur-markers.bsx"), database: db)
+        let (db, _) = try await Fixture.catalog.value
+        let inventory = try BrickLink.Inventory(bsx: try fixture("eur-markers.bsx"), catalog: db)
         #expect(inventory.currencyCode == "EUR" && !inventory.isLegacyCurrency)
         #expect(inventory.lots[0].markerColor == BrickLink.RGBA(red: 255, green: 128, blue: 0, alpha: 255))
         let written = text(inventory.bsxData(changelogID: fixtureChangelogID))
@@ -233,9 +235,9 @@ let fixtureChangelogID: UInt32 = 464_939
     }
 
     @Test func legacyBrickStockFile() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         var report = BrickLink.ParseReport()
-        let inventory = try BrickLink.Inventory(bsx: try fixture("legacy-brickstock.bsx"), database: db, report: &report)
+        let inventory = try BrickLink.Inventory(bsx: try fixture("legacy-brickstock.bsx"), catalog: db, report: &report)
         #expect(inventory.isLegacyCurrency && inventory.currencyCode == "USD")
         #expect(report.fixedLotCount == 1 && report.invalidLotCount == 0)
 
@@ -262,29 +264,29 @@ let fixtureChangelogID: UInt32 = 464_939
     }
 
     @Test func storeAndOrderSources() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let store = Data("""
             <INVENTORY><ITEM><ITEMID>3001</ITEMID><ITEMTYPE>P</ITEMTYPE><COLOR>5</COLOR><QTY>1</QTY>\
             <BASECURRENCYCODE>CAD</BASECURRENCYCODE><DATEADDED>3/5/2024</DATEADDED></ITEM></INVENTORY>
             """.utf8)
-        let s = try BrickLink.importXML(store, source: .store, database: db)
+        let s = try BrickLink.importXML(store, source: .store, catalog: db)
         #expect(s.currencyCode == "CAD" && s.lots[0].dateAdded != nil)
 
         let order = Data("""
             <ORDER><ITEM><ITEMID>3001</ITEMID><ITEMTYPE>P</ITEMTYPE><COLOR>5</COLOR><QTY>1,752</QTY>\
             <ORDERBATCH>2</ORDERBATCH><MAXPRICE>9</MAXPRICE></ITEM></ORDER>
             """.utf8)
-        let o = try BrickLink.importXML(order, source: .order, database: db)
+        let o = try BrickLink.importXML(order, source: .order, catalog: db)
         #expect(o.lots[0].quantity == 1752 && o.lots[0].markerText == "2" && o.lots[0].price == 0)
 
         let mixed = Data("""
             <INVENTORY><ITEM><BASECURRENCYCODE>CAD</BASECURRENCYCODE></ITEM><ITEM><BASECURRENCYCODE>EUR</BASECURRENCYCODE></ITEM></INVENTORY>
             """.utf8)
-        #expect(throws: BrickLink.InventoryFormatError.self) { try BrickLink.importXML(mixed, database: db) }
+        #expect(throws: BrickLink.InventoryFormatError.self) { try BrickLink.importXML(mixed, catalog: db) }
     }
 
     @Test func retiredIDsFollowTheChangelogWithoutAChangelogID() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         // BrickLink dropped the "b" from these in 2024; a file written since (or a copy with a fresh
         // modification date) still has to resolve them.
         for (old, new) in [("3069b", "3069"), ("3068b", "3068"), ("3070b", "3070"), ("3062b", "3062")] {
@@ -313,7 +315,7 @@ let fixtureChangelogID: UInt32 = 464_939
     }
 
     @Test func changelogIsSortedForBinarySearch() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let log = db.itemChangelog
         #expect(zip(log, log.dropFirst()).allSatisfy { a, b in
             a.fromItemTypeAndID.utf8.lexicographicallyPrecedes(b.fromItemTypeAndID.utf8)
@@ -322,8 +324,8 @@ let fixtureChangelogID: UInt32 = 464_939
     }
 
     @Test func wantedListAndInventoryRequestXML() async throws {
-        let (db, _) = try await Fixture.database.value
-        var lots = try BrickLink.Inventory(bsx: try fixture("edited.bsx"), database: db).lots
+        let (db, _) = try await Fixture.catalog.value
+        var lots = try BrickLink.Inventory(bsx: try fixture("edited.bsx"), catalog: db).lots
         lots.removeSubrange(1 ... 6) // keep a plain lot and the extra one
         lots[0].remarks = "<b>"
         #expect(lots.wantedListXML(wantedListID: "12") == """

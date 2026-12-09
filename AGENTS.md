@@ -1,7 +1,10 @@
 # BrickStoreKit
 
-Non-UI core for BrickStock (`../BrickStock`). Swift package, iOS/macOS 27, Swift 6.
-Verify: `swift test`, and `xcodebuild -scheme BrickStoreKit -destination generic/platform=iOS build`.
+Non-UI core for BrickStock (`../BrickStock`). Swift package, iOS/macOS 27, Swift 6. GPL-3: the BrickStore-specific layer
+over MIT **BrickKit** (`../BrickKit`: catalog, inventories, price guide/picture caches — re-exported here). Generic code
+goes in BrickKit (no GPL code there; see its AGENTS.md); only BrickStore-derived or BrickStore-specific code stays here.
+Verify: `swift test`, and `xcodebuild -scheme BrickStoreKit -destination generic/platform=iOS build`. Tests reach BrickKit
+internals with `@testable import BrickCore`/`BrickInventoryTools`.
 This repo is public: no secrets, unscrubbed account data or personal paths in commits.
 
 ## Reference
@@ -13,57 +16,33 @@ A rewrite of the Qt app [rgriebl/brickstore](https://github.com/rgriebl/bricksto
 - Account/web: `src/bricklink/{core,store,order,cart,wantedlist,priceguide,picture}.cpp`
 - MCP tools to mirror: `src/common/mcpapi.cpp`, `src/bricklink/mcpapi.cpp`
 
-## Catalog DB (`Sources/BrickStoreKit/Catalog`)
+## Catalog (`Sources/BrickStoreKit/Catalog`)
 
+- `BrickStoreCatalogSource` (a BrickKit `CatalogSource`) downloads `database-v12.lzma`, checks it, converts it with
+  `BrickStoreDatabase` into BrickKit's catalog file (`catalog-v1.bkct`, same item/color order so indexes match) and saves
+  its API keys to `brickstore-api-keys.plist`; the app only ever opens the converted `BrickLink.Catalog`. Conversion ~0.4 s
+  release. `Workspace.defaultCatalogStore()` keeps it in `Application Support/BrickStoreKit` (old `database-v12*` files
+  there are deleted after a successful update).
 - `database-v12.lzma` = 64-byte SHA-512 of the *decompressed* DB + an **LZMA-alone** stream (not xz);
   Apple's `.lzma` decoder accepts it. Upstream's `HashHeaderCheckFilter` hashes the compressed bytes and
-  compares with `!=`, so it never really verifies; `Database.decompress` checks it properly.
-- QDataStream quirks: `float`s are stored as 64-bit doubles; QString = byte count + UTF-16LE,
+  compares with `!=`, so it never really verifies; `BrickStoreCatalogSource.decompress` checks it properly.
+- QDataStream quirks (`QDataStream.swift`): `float`s are stored as 64-bit doubles; QString = byte count + UTF-16LE,
   `0xffffffff` = null; QColor = int8 spec + five uint16; chunks are padded to 16 bytes and repeat their header as a trailer.
-- Design: the decompressed file stays `mmap`ed. Colors/categories/types/changelog are decoded eagerly. `Item` is a
-  handle (database + index) over a 20-byte `ItemRecord`; names and lists decode lazily (`PackedArray`). Models live under
-  the `BrickLink` namespace to avoid SwiftUI `Color` clashes.
-- Nov 2026 DB: 212k items, 64 MB unpacked. Load + index validation is ~25 ms in release on an M-series Mac,
-  with +9 MB footprint. Debug builds are ~50× slower. Real-DB tests download once to `~/Library/Caches/BrickStoreKitTests`
-  (`BRICKSTORE_DATABASE` overrides that path).
+- Real-DB tests download once to `~/Library/Caches/BrickStoreKitTests` and convert next to it (`BRICKSTORE_DATABASE`
+  overrides the database path). Debug builds are ~50× slower.
 
-- Search: `CatalogIndex` (`CatalogSearch.swift`) = one folded "id name alt-ids" byte string per item + PCC map (~15 MB,
-  built in ~0.12 s release), linear `memmem` scan (~13 ms for the whole catalog). `ItemQuery` ports `ItemModel` filters/terms.
-  `MappedFile.utf16String` memcpy-transcodes; per-unit decoding was ~13× slower.
+## Inventories, pictures, price guides
 
-## Inventories (`Sources/BrickStoreKit/Inventory`)
-
-- `BrickLink.Lot` (value type, `id` = session identity) + `Inventory` (lots, currency, difference base keyed by lot id).
-  Unresolved items/colors keep their raw refs in `Lot.incomplete`; `Database.resolve` ports `Core::resolveIncomplete`.
+- Live in BrickKit (see its AGENTS.md); their real-catalog tests stay here. Price guides come from
+  `AffiliatePriceGuideProvider` (`api.bricklink.com/api/affiliate/v1/price_guide_batch`, key from the database), batched
+  ≤500 per request / ≤100 ms wait. API naming trap: `total_quantity` = lots, `unit_quantity` = items.
 - `.bsx` and BrickLink XML writers match `QXmlStreamWriter` byte for byte; fixtures in `Tests/.../Fixtures` come from the
-  desktop app (see its README). Deliberate divergence: legacy `OrigQty`/`OrigPrice` are per item (upstream leaks them to later items).
-- Table model: `LotField` (= `DocumentModel::Field`: titles, sort, filter text, setters), `Inventory.Row` (lot + index + base),
-  `LotComparator`, `Statistics` (incl. `Lot.errorFields` / `Row.differenceFields`, per-cell `Row.isChanged(_:)` + `baseRow`). `Filter.parse` ports `filter.cpp` plus `field:value`/`qty>5` shorthand, unquoted multi-word tokens, implicit `and`.
-- Purpose: `Inventory.recordedPurpose` (`Purpose` attribute on `<Inventory>`) else `inferredPurpose` (lot ids → Store,
-  else Collection). New inventories = Collection; `XMLImport.purpose` (store/lot ids → Store, wanted fields → Build, order →
-  Purchase); `saveToLibrary` records it; `Workspace.purpose(for:)` for BrickLink sources (received orders → Store).
-  `Lot.have` (`<Have>`, wanted-list `QTYFILLED`) isn't a store change but counts for `hasChanges`. Both are ignored by the desktop app.
-- Edits: `BrickLink.InventoryEdit` (enum, ports `Document`/`DocumentModel` actions) is the one operation layer for the app,
-  App Intents and MCP. `Inventory.apply(_:)` is pure; `InventoryDocument.apply(_:)` wraps it in one snapshot undo step (none if
-  nothing changed; throws before changing anything). Async helpers fetch price guides / `ExchangeRates` (ECB + FloatRates) first.
-  Merging (`LotMerge.swift`), part-out (`Item.partOut`) and `CSVImport` live alongside. Upstream `textimport.cpp` is the catalog
-  DB builder, not a user import — not ported.
-
-## Pictures and price guides (`Sources/BrickStoreKit/{Pictures,PriceGuide,Cache}`)
-
-- `PictureCache` / `PriceGuideCache` actors: memory LRU → SQLite `DiskCache` (Caches dir) → network. Keys are
-  `(type, id, color[, vat])` values, not database indexes, so caches survive catalog swaps. `SharedFetches` dedups
-  concurrent loads; a cancelled caller detaches, the fetch is cancelled when nobody waits.
-- Downloaded pictures get their border-connected white made transparent before caching (`BackgroundRemoval.swift`);
-  interior white (white parts) stays opaque.
-- Price guides come from `api.bricklink.com/api/affiliate/v1/price_guide_batch` (key: `Database.apiKeys["affiliate"]`),
-  batched ≤500 per request / ≤100 ms wait, one VAT type and one request at a time. API naming trap: `total_quantity` = lots,
-  `unit_quantity` = items. Pictures are stored as served (PNG); 404s are cached as "no picture" for a day.
+  desktop app (see its README). Upstream `textimport.cpp` is the catalog DB builder, not a user import — not ported.
 - `BRICKSTORE_LIVE_TESTS=1 swift test --filter LiveTests` hits BrickLink for real.
 
 ## Documents (`Sources/BrickStoreKit/Documents`)
 
-- `Workspace` (shared by all windows, and later the action layer/MCP) owns `DatabaseStore`, `Library`, `RecentFiles` and one
+- `Workspace` (shared by all windows, and later the action layer/MCP) owns the `CatalogStore`, `Library`, `RecentFiles` and one
   `InventoryDocument` per open `InventoryID` (`.library(fileName)` / `.recent(bookmark UUID)`).
 - `InventoryDocument` owns its `UndoManager`. Edit through `modify(_:_:)` (snapshot undo, cheap since lots are values),
   and it autosaves after 2 s. All file I/O goes through `FileCoordination` (NSFileCoordinator, off the main actor).

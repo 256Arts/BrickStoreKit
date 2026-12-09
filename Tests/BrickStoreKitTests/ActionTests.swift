@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 @Suite struct ActionValueTests {
@@ -47,11 +49,11 @@ import Testing
         lot.quantity = 5
         for bad in [LotChanges(quantity: 10_000_000), LotChanges(price: -1), LotChanges(cost: .nan),
                     LotChanges(bulkQuantity: 0), LotChanges(sale: 101), LotChanges(sale: -100, remarks: "x")] {
-            #expect(throws: ActionError.self) { try bad.apply(to: &lot, database: nil) }
+            #expect(throws: ActionError.self) { try bad.apply(to: &lot, catalog: nil) }
         }
         #expect(lot.quantity == 5 && lot.remarks.isEmpty)
-        #expect(throws: ActionError.catalogUnavailable) { try LotChanges(color: "Red").apply(to: &lot, database: nil) }
-        try LotChanges(status: .extra, quantity: -3, price: 1.25, remarks: "Bin 4", retain: true).apply(to: &lot, database: nil)
+        #expect(throws: ActionError.catalogUnavailable) { try LotChanges(color: "Red").apply(to: &lot, catalog: nil) }
+        try LotChanges(status: .extra, quantity: -3, price: 1.25, remarks: "Bin 4", retain: true).apply(to: &lot, catalog: nil)
         #expect(lot.status == .extra && lot.quantity == -3 && lot.price == 1.25 && lot.remarks == "Bin 4" && lot.retain)
     }
 }
@@ -60,7 +62,7 @@ import Testing
 @MainActor
 func makeOfflineWorkspace(_ folder: TemporaryFolder) -> Workspace {
     let defaults = UserDefaults(suiteName: "BrickStoreKitTests-\(UUID().uuidString)")!
-    return Workspace(database: DatabaseStore(directory: folder.url.appending(path: "DB"), remote: URL(string: "https://invalid.invalid/db")!),
+    return Workspace(catalog: CatalogStore(source: BrickStoreCatalogSource(remote: URL(string: "https://invalid.invalid/db")!), directory: folder.url.appending(path: "DB")),
                      library: Library(folderURL: folder.url.appending(path: "Library")),
                      recents: RecentFiles(defaults: defaults),
                      account: BrickLinkAccount(credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil),
@@ -185,13 +187,13 @@ func makeOfflineWorkspace(_ folder: TemporaryFolder) -> Workspace {
 enum CatalogWorkspace {
     /// One workspace over the real catalog for all tests (building its search index is slow in debug builds).
     static let shared: Task<Workspace, any Error> = Task { @MainActor in
-        let (_, url) = try await Fixture.database.value
+        let (_, url) = try await Fixture.catalog.value
         let folder = FileManager.default.temporaryDirectory.appending(path: "BrickStoreKitTests-actions-\(UUID().uuidString)")
         let dbFolder = folder.appending(path: "DB")
         try FileManager.default.createDirectory(at: dbFolder, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: dbFolder.appending(path: BrickLink.Database.fileName), withDestinationURL: url)
+        try FileManager.default.createSymbolicLink(at: dbFolder.appending(path: BrickLink.Catalog.fileName), withDestinationURL: url)
         let defaults = UserDefaults(suiteName: "BrickStoreKitTests-\(UUID().uuidString)")!
-        let workspace = Workspace(database: DatabaseStore(directory: dbFolder, remote: URL(string: "https://invalid.invalid/db")!),
+        let workspace = Workspace(catalog: CatalogStore(source: BrickStoreCatalogSource(remote: URL(string: "https://invalid.invalid/db")!), directory: dbFolder),
                                   library: Library(folderURL: folder.appending(path: "Library")),
                                   recents: RecentFiles(defaults: defaults),
                                   account: BrickLinkAccount(credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil),
@@ -313,7 +315,7 @@ enum CatalogWorkspace {
         let brick = try #require(try await actions.catalogItems(["P3001"]).first)
         let entity = ItemEntity(CatalogItem(brick))
         #expect(entity.id == "P3001" && entity.reference == ItemReference(id: "3001", itemType: "P"))
-        let red = try #require(try await actions.database().color(.name("Red")))
+        let red = try #require(try await actions.catalog().color(.name("Red")))
         #expect(ColorEntity(red).reference == .id(red.id))
         #expect(ColorEntity.swatch(try #require(red.rgb))?.isEmpty == false)
     }

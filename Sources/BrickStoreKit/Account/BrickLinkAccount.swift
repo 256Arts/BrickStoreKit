@@ -5,7 +5,7 @@ import Observation
 ///
 /// Signing in takes a BrickStore access token (see `BrickLink.WebPage.accessManagement`), kept in the
 /// iCloud Keychain. Downloads are single-flight per kind: asking again while one runs joins it.
-/// Orders are cached on disk and merged across downloads, like the desktop app's order database.
+/// Orders are cached on disk and merged across downloads, like the desktop app's order catalog.
 @MainActor @Observable
 public final class BrickLinkAccount {
     public enum UpdateStatus: Equatable, Sendable {
@@ -38,7 +38,7 @@ public final class BrickLinkAccount {
     public private(set) var wantedLists = Remote<[BrickLink.WantedList]>()
 
     /// The catalog to resolve downloaded lots against (the workspace's, once loaded).
-    @ObservationIgnored public var database: @MainActor () async -> BrickLink.Database? = { nil }
+    @ObservationIgnored public var catalog: @MainActor () async -> BrickLink.Catalog? = { nil }
 
     @ObservationIgnored public let client: BrickLink.AccountClient
     @ObservationIgnored private let credentials: any BrickLink.CredentialStore
@@ -126,14 +126,14 @@ public final class BrickLinkAccount {
     /// Downloads the store inventory (`Store`).
     @discardableResult
     public func updateStore() async throws -> BrickLink.XMLImport {
-        try await update(\.store) { client, database in try await client.storeInventory(database: database) }
+        try await update(\.store) { client, catalog in try await client.storeInventory(catalog: catalog) }
     }
 
     /// Downloads the orders matching `query` and merges them into `orders` (`Orders::startUpdate`).
     @discardableResult
     public func updateOrders(_ query: BrickLink.OrderQuery = .lastDays(60)) async throws -> [BrickLink.Order] {
-        try await update(\.orders) { [orders] client, database in
-            let fetched = try await client.orders(query, database: database)
+        try await update(\.orders) { [orders] client, catalog in
+            let fetched = try await client.orders(query, catalog: catalog)
             return Self.merge(fetched, into: orders.value ?? [])
         }
     }
@@ -171,16 +171,16 @@ public final class BrickLinkAccount {
 
     /// An order's lots (from the cache, no download).
     public func inventory(for order: BrickLink.Order) async throws -> (inventory: BrickLink.Inventory, report: BrickLink.ParseReport) {
-        let database = await database()
-        return try order.inventory(database: database)
+        let catalog = await catalog()
+        return try order.inventory(catalog: catalog)
     }
 
     public func inventory(for cart: BrickLink.Cart) async throws -> (inventory: BrickLink.Inventory, report: BrickLink.ParseReport) {
-        try await authenticated { client, database in try await client.inventory(for: cart, database: database) }
+        try await authenticated { client, catalog in try await client.inventory(for: cart, catalog: catalog) }
     }
 
     public func inventory(for wantedList: BrickLink.WantedList) async throws -> (inventory: BrickLink.Inventory, report: BrickLink.ParseReport) {
-        try await authenticated { client, database in try await client.inventory(for: wantedList, database: database) }
+        try await authenticated { client, catalog in try await client.inventory(for: wantedList, catalog: catalog) }
     }
 
     /// Fetches the other party's address and phone for an order and caches them. Done on demand,
@@ -202,11 +202,11 @@ public final class BrickLinkAccount {
 
     // MARK: Plumbing
 
-    private func authenticated<V: Sendable>(_ work: @escaping @Sendable (BrickLink.AccountClient, BrickLink.Database?) async throws -> V) async throws -> V {
+    private func authenticated<V: Sendable>(_ work: @escaping @Sendable (BrickLink.AccountClient, BrickLink.Catalog?) async throws -> V) async throws -> V {
         await start()
-        let database = await database()
+        let catalog = await catalog()
         do {
-            let value = try await work(client, database)
+            let value = try await work(client, catalog)
             await syncAuthentication(nil)
             return value
         } catch {
@@ -216,7 +216,7 @@ public final class BrickLinkAccount {
     }
 
     private func update<V: Sendable>(_ keyPath: ReferenceWritableKeyPath<BrickLinkAccount, Remote<V>>,
-                                     _ fetch: @escaping @Sendable (BrickLink.AccountClient, BrickLink.Database?) async throws -> V) async throws -> V {
+                                     _ fetch: @escaping @Sendable (BrickLink.AccountClient, BrickLink.Catalog?) async throws -> V) async throws -> V {
         if let running = tasks[keyPath] { return try await running.value as! V }
         self[keyPath: keyPath].status = .updating
         let task = Task<any Sendable, any Error> { try await self.authenticated(fetch) }

@@ -87,11 +87,6 @@ extension BrickLink {
     }
 }
 
-extension UTType {
-    /// BrickStore XML (`.bsx`), declared as an imported type by the app.
-    public static let bsx = UTType(importedAs: "de.brickforge.brickstore.bsx", conformingTo: .xml)
-}
-
 /// Coordinated file access, so iCloud (and other file presenters) see consistent files and
 /// not-yet-downloaded library files are fetched before reading. Blocking: call off the main actor.
 enum FileCoordination {

@@ -131,11 +131,11 @@ public struct LotChanges: Hashable, Sendable {
     }
 
     /// Validates everything, then changes `lot` (nothing changes if it throws).
-    func apply(to lot: inout BrickLink.Lot, database: BrickLink.Database?) throws(ActionError) {
+    func apply(to lot: inout BrickLink.Lot, catalog: BrickLink.Catalog?) throws(ActionError) {
         var edited = lot
         if let color {
-            guard let database else { throw .catalogUnavailable }
-            edited.color = try database.resolveColor(color)
+            guard let catalog else { throw .catalogUnavailable }
+            edited.color = try catalog.resolveColor(color)
         }
         if let status { edited.status = status }
         if let condition { edited.condition = condition }
@@ -361,14 +361,14 @@ extension WorkspaceActions {
     /// Adds lots as one undo step, after validating all of them (MCP `document_add_lots`).
     public func addLots(_ lots: [NewLot], to id: InventoryID) async throws -> LotsResult {
         guard !lots.isEmpty else { throw ActionError.nothingSupplied("lots") }
-        let db = try await database()
+        let db = try await catalog()
         let document = try await loadedDocument(id)
         let new = try lots.map { spec throws(ActionError) in
             let item = try db.resolveItem(spec.item)
             var lot = BrickLink.Lot(item: item, color: try db.resolveLotColor(spec.values.color, for: item))
             var values = spec.values
             values.color = nil
-            try values.apply(to: &lot, database: db)
+            try values.apply(to: &lot, catalog: db)
             return lot
         }
         let result = try document.apply(.add(new))
@@ -380,11 +380,11 @@ extension WorkspaceActions {
     public func editLots(_ edits: [LotEdit], in id: InventoryID) async throws -> LotsResult {
         guard !edits.isEmpty else { throw ActionError.nothingSupplied("edits") }
         let document = try await loadedDocument(id)
-        let db = edits.contains { $0.changes.color != nil } ? try await database() : workspace.database.database
+        let db = edits.contains { $0.changes.color != nil } ? try await catalog() : workspace.catalog.catalog
         var lots = document.inventory.lots
         for edit in edits {
             guard lots.indices.contains(edit.row) else { throw ActionError.invalidRow(edit.row) }
-            try edit.changes.apply(to: &lots[edit.row], database: db)
+            try edit.changes.apply(to: &lots[edit.row], catalog: db)
         }
         let rows = Set(edits.map(\.row))
         let changed = Dictionary(uniqueKeysWithValues: rows.map { (lots[$0].id, lots[$0]) })
@@ -412,10 +412,10 @@ extension WorkspaceActions {
 
     /// Imports BrickLink XML into a new library inventory (MCP `document_import_bl_xml`).
     public func importBrickLinkXML(_ data: Data, named name: String) async throws -> ImportResult {
-        let db = try? await database()
+        let db = try? await catalog()
         let imported: BrickLink.XMLImport
         do {
-            imported = try BrickLink.importXML(data, database: db)
+            imported = try BrickLink.importXML(data, catalog: db)
         } catch {
             throw ActionError.invalidFile(String(describing: error))
         }
@@ -433,7 +433,7 @@ extension WorkspaceActions {
     public func importPartInventory(_ reference: ItemReference, color: ColorReference? = nil, quantity: Int = 1,
                                     condition: BrickLink.Condition = .new, extraParts: BrickLink.Status = .extra,
                                     named name: String? = nil) async throws -> InventorySummary {
-        let db = try await database()
+        let db = try await catalog()
         let item = try db.resolveItem(reference, defaultType: "S")
         guard item.hasInventory else { throw ActionError.noPartInventory(itemID: item.id) }
         let color = try color.map { reference throws(ActionError) in try db.resolveColor(reference) }
@@ -462,7 +462,7 @@ extension WorkspaceActions {
         }
         let exported = selected.filter { $0.incomplete == nil && $0.status != .exclude }
         let errors = exported.count(where: { !$0.errorFields.isEmpty })
-        return BrickLinkXMLExport(xml: selected.brickLinkXML(database: workspace.database.database),
+        return BrickLinkXMLExport(xml: selected.brickLinkXML(catalog: workspace.catalog.catalog),
                                   exportedLots: exported.count, lotsWithErrors: errors)
     }
 

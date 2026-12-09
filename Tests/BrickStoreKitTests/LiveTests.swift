@@ -1,6 +1,8 @@
 import Foundation
 import Synchronization
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 /// Hits BrickLink for real. Opt in with `BRICKSTORE_LIVE_TESTS=1`.
@@ -15,8 +17,9 @@ struct LiveTests {
     }
 
     @Test func priceGuideBatch() async throws {
-        let (db, _) = try await Fixture.database.value
-        let cache = BrickLink.PriceGuideCache(database: db, fileURL: nil)
+        let (_, url) = try await Fixture.catalog.value
+        let key = try #require(BrickStoreCatalogSource.apiKeys(forCatalogAt: url)["affiliate"])
+        let cache = BrickLink.PriceGuideCache(provider: AffiliatePriceGuideProvider(apiKey: key), fileURL: nil)
         let keys: [BrickLink.PriceGuide.Key] = [
             .init(itemTypeID: "P", itemID: "3001", colorID: 5),
             .init(itemTypeID: "P", itemID: "3001", colorID: 11),
@@ -55,8 +58,8 @@ struct LiveTests {
         let recordDir = env["BRICKLINK_RECORD_DIR"].map { URL(filePath: $0) }
         let client = BrickLink.AccountClient(recorder: recordDir.map(Self.recorder))
         let account = BrickLinkAccount(credentials: BrickLink.InMemoryCredentialStore(), client: client, orderCacheURL: nil)
-        let (db, _) = try await Fixture.database.value
-        account.database = { db }
+        let (db, _) = try await Fixture.catalog.value
+        account.catalog = { db }
         try await account.signIn(accessToken: try #require(env["BRICKLINK_ACCESS_TOKEN"]))
         #expect(account.isAuthenticated)
 

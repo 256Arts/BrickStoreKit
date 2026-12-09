@@ -198,7 +198,7 @@ extension WorkspaceActions {
 
     @concurrent
     nonisolated static func run(_ query: CatalogQuery, on index: BrickLink.CatalogIndex) async throws -> CatalogQueryResult {
-        let db = index.database
+        let db = index.catalog
         func trimmed(_ s: String?) -> String? {
             let t = s?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return t.isEmpty ? nil : t
@@ -266,7 +266,7 @@ extension WorkspaceActions {
 
     /// The item types, categories, colors and relationship types (MCP `catalog_schema`).
     public func catalogSchema() async throws -> CatalogSchema {
-        let db = try await database()
+        let db = try await catalog()
         return CatalogSchema(itemTypes: db.itemTypes.map { .init(id: String($0.id), name: $0.name) },
                              categories: db.categories.map(\.name),
                              colors: db.colors.map(\.name),
@@ -276,7 +276,7 @@ extension WorkspaceActions {
     /// An item's picture in a color (MCP `catalog_picture`): cached, else downloaded from BrickLink.
     /// `color` is required for item types with colors, ignored otherwise.
     public func catalogPicture(_ reference: ItemReference, color: ColorReference? = nil) async throws -> CatalogPicture {
-        let db = try await database()
+        let db = try await catalog()
         let item = try db.resolveItem(reference)
         let color = try db.resolveLotColor(color, for: item)
         guard let key = BrickLink.Picture.Key(item: item, color: color) else {
@@ -292,7 +292,7 @@ extension WorkspaceActions {
 
     /// Catalog items by `P3001`-style type-and-ID (`Item.itemTypeAndID`), skipping unknown ones.
     public func catalogItems(_ typeAndIDs: [String]) async throws -> [BrickLink.Item] {
-        let db = try await database()
+        let db = try await catalog()
         return typeAndIDs.compactMap { s in s.first.flatMap { db.item(typeID: $0, id: String(s.dropFirst())) } }
     }
 
@@ -300,7 +300,7 @@ extension WorkspaceActions {
     /// guides are fetched in as few batches as possible; one bad request doesn't fail the others.
     public func priceGuides(_ requests: [PriceGuideRequest], forceUpdate: Bool = false) async throws -> [PriceGuideResult] {
         guard !requests.isEmpty else { throw ActionError.nothingSupplied("items") }
-        let db = try await database()
+        let db = try await catalog()
         typealias Resolved = (item: BrickLink.Item, color: BrickLink.Color, key: BrickLink.PriceGuide.Key)
         let resolved: [Result<Resolved, ActionError>] = requests.map { request in
             Result { () throws(ActionError) -> Resolved in

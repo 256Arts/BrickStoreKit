@@ -3,6 +3,8 @@ import Foundation
 import ImageIO
 import Synchronization
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 /// Serves canned responses per host, so suites hitting different hosts can run side by side.
@@ -350,7 +352,7 @@ let tinyPNG = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     }
 
     @Test func keyFromCatalogItem() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let brick = try #require(db.item(typeID: "P", id: "3001"))
         let red = try #require(db.color(id: 5))
         #expect(BrickLink.Picture.Key(item: brick, color: red) == key)
@@ -380,7 +382,7 @@ func priceGuideReply(_ entries: [(type: String, no: String, color: Int)], meta: 
 
     @Test func parsesBatchReply() throws {
         let reply = priceGuideReply([("PART", "3001", 5), ("SET", "10179-1", 0)])
-        let result = try BrickLink.PriceGuide.BatchAPI.parse(reply, vatType: .eu)
+        let result = try AffiliatePriceGuideProvider.parse(reply, vatType: .eu)
         #expect(result.count == 2)
         let data = try #require(result[Key(itemTypeID: "P", itemID: "3001", colorID: 5, vatType: .eu)])
         #expect(result[Key(itemTypeID: "S", itemID: "10179-1", colorID: 0, vatType: .eu)] != nil)
@@ -404,21 +406,21 @@ func priceGuideReply(_ entries: [(type: String, no: String, color: Int)], meta: 
     @Test func rejectsErrorsAndGarbage() {
         let bad = priceGuideReply([], meta: #"{"code":401,"description":"BAD_OAUTH_REQUEST","message":"Invalid api key"}"#)
         #expect(throws: BrickLink.FetchError.api("bad request (401). BAD_OAUTH_REQUEST: Invalid api key")) {
-            try BrickLink.PriceGuide.BatchAPI.parse(bad, vatType: .excluded)
+            try AffiliatePriceGuideProvider.parse(bad, vatType: .excluded)
         }
-        #expect(throws: BrickLink.FetchError.self) { try BrickLink.PriceGuide.BatchAPI.parse(Data("<html>".utf8), vatType: .excluded) }
-        #expect(throws: BrickLink.FetchError.self) { try BrickLink.PriceGuide.BatchAPI.parse(Data(#"{"data":[]}"#.utf8), vatType: .excluded) }
+        #expect(throws: BrickLink.FetchError.self) { try AffiliatePriceGuideProvider.parse(Data("<html>".utf8), vatType: .excluded) }
+        #expect(throws: BrickLink.FetchError.self) { try AffiliatePriceGuideProvider.parse(Data(#"{"data":[]}"#.utf8), vatType: .excluded) }
     }
 
     @Test func skipsUnknownItemTypes() throws {
-        let result = try BrickLink.PriceGuide.BatchAPI.parse(priceGuideReply([("UNICORN", "x", 0), ("MINIFIG", "sw0001a", 0)]), vatType: .excluded)
+        let result = try AffiliatePriceGuideProvider.parse(priceGuideReply([("UNICORN", "x", 0), ("MINIFIG", "sw0001a", 0)]), vatType: .excluded)
         #expect(Array(result.keys) == [Key(itemTypeID: "M", itemID: "sw0001a", colorID: 0)])
     }
 
     @Test func buildsBatchRequest() throws {
         let keys = [Key(itemTypeID: "P", itemID: "3001", colorID: 5, vatType: .uk),
                     Key(itemTypeID: "O", itemID: "10179-1", colorID: 0, vatType: .uk)]
-        let request = try BrickLink.PriceGuide.BatchAPI.request(for: keys, apiKey: "secret")
+        let request = try AffiliatePriceGuideProvider.request(for: keys, apiKey: "secret")
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
         let url = try #require(request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) })
@@ -431,7 +433,7 @@ func priceGuideReply(_ entries: [(type: String, no: String, color: Int)], meta: 
     }
 
     @Test func dataRoundTripsThroughDiskEncoding() throws {
-        let data = try #require(try BrickLink.PriceGuide.BatchAPI.parse(priceGuideReply([("PART", "3001", 5)]), vatType: .excluded).values.first)
+        let data = try #require(try AffiliatePriceGuideProvider.parse(priceGuideReply([("PART", "3001", 5)]), vatType: .excluded).values.first)
         let decoded = try JSONDecoder().decode(BrickLink.PriceGuide.Data.self, from: JSONEncoder().encode(data))
         #expect(decoded == data)
     }
@@ -459,9 +461,12 @@ func batchSizes(_ host: String) -> [Int] {
 
     func makeCache(_ url: URL? = nil, _ clock: TestClock = TestClock(), apiKey: String? = "key",
                    batchSize: Int = 500, batchAge: Duration = .milliseconds(50)) -> BrickLink.PriceGuideCache {
-        BrickLink.PriceGuideCache(apiKey: apiKey, fileURL: url, session: HostStub.session,
-                                  updateInterval: BrickLink.PriceGuideCache.defaultUpdateInterval,
-                                  maxBatchSize: batchSize, maxBatchAge: batchAge, now: { clock.now })
+        BrickLink.PriceGuideCache(provider: apiKey.map { provider($0, batchSize: batchSize, batchAge: batchAge) }, fileURL: url,
+                                  updateInterval: BrickLink.PriceGuideCache.defaultUpdateInterval, now: { clock.now })
+    }
+
+    func provider(_ apiKey: String, batchSize: Int = 500, batchAge: Duration = .milliseconds(50)) -> AffiliatePriceGuideProvider {
+        AffiliatePriceGuideProvider(apiKey: apiKey, session: HostStub.session, maxBatchSize: batchSize, maxBatchAge: batchAge)
     }
 
     func keys(_ n: Int, vat: BrickLink.VatType = .excluded) -> [Key] {
@@ -537,12 +542,12 @@ func batchSizes(_ host: String) -> [Int] {
         #expect(Array(result.keys) == [keys(1)[0]])
     }
 
-    @Test func requiresAnAPIKey() async throws {
+    @Test func requiresAProvider() async throws {
         HostStub.serve(host, echoPriceGuides)
         let cache = makeCache(apiKey: nil)
-        await #expect(throws: BrickLink.FetchError.missingAPIKey) { try await cache.priceGuide(for: keys(1)[0]) }
+        await #expect(throws: BrickLink.FetchError.noProvider) { try await cache.priceGuide(for: keys(1)[0]) }
         #expect(HostStub.requests(host).isEmpty)
-        await cache.setAPIKey("new")
+        await cache.setProvider(provider("new"))
         _ = try await cache.priceGuide(for: keys(1)[0])
         #expect(HostStub.requests(host).first?.0.url?.query()?.contains("api_key=new") == true)
     }

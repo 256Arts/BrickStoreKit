@@ -1,6 +1,8 @@
 import Foundation
 import Synchronization
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 func accountFixture(_ name: String) throws -> Data { try fixture("Account/" + name) }
@@ -47,7 +49,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
     }
 
     @Test func storeInventory() throws {
-        let result = try BrickLink.importXML(accountFixture("store.xml"), source: .store, database: nil)
+        let result = try BrickLink.importXML(accountFixture("store.xml"), source: .store, catalog: nil)
         #expect(result.currencyCode == "USD")
         #expect(result.lots.count == 5)
         // Recorded lots: date-only DATEADDED (UTC midnight), empty or EST DATELASTSOLD, missing REMARKS.
@@ -86,7 +88,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
     }
 
     @Test func orders() throws {
-        let orders = try BrickLink.Order.parseOrders(accountFixture("orders-received.xml"), database: nil)
+        let orders = try BrickLink.Order.parseOrders(accountFixture("orders-received.xml"), catalog: nil)
         #expect(orders.map(\.id) == ["31000003", "31000002", "31000001", "21000001"])
 
         let recorded = orders[0]
@@ -104,7 +106,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         #expect(orders[1].status == .completed)
         #expect(orders[1].shipping == 2.79)
         #expect(orders[1].lastUpdated == BrickLink.Day(year: 2026, month: 11, day: 26))
-        let (recordedInventory, recordedReport) = try recorded.inventory(database: nil)
+        let (recordedInventory, recordedReport) = try recorded.inventory(catalog: nil)
         #expect(recordedReport == BrickLink.ParseReport())
         #expect(recordedInventory.currencyCode == "USD")
         #expect(recordedInventory.lots.map(\.itemID) == ["sw1178", "sw1181"])
@@ -133,7 +135,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         #expect(o.cost == 87.6)
         #expect(o.address == nil)
 
-        let (inventory, report) = try o.inventory(database: nil)
+        let (inventory, report) = try o.inventory(catalog: nil)
         #expect(report == BrickLink.ParseReport())
         #expect(inventory.orderID == "21000001")
         #expect(inventory.currencyCode == "CAD")
@@ -143,7 +145,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         #expect(inventory.lots[1].comments == "Fish & chips")
         #expect(inventory.lots[1].itemTypeID == "M")
 
-        let placed = try BrickLink.Order.parseOrders(accountFixture("orders-placed.xml"), database: nil)
+        let placed = try BrickLink.Order.parseOrders(accountFixture("orders-placed.xml"), catalog: nil)
         #expect(placed.count == 1)
         #expect(placed[0].kind == .placed)
         #expect(placed[0].otherParty == "Brick Shop")
@@ -153,14 +155,14 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
 
     @Test func orderWithoutDateIsRejected() {
         let xml = Data("<ORDERS><ORDER><ORDERID>1</ORDERID></ORDER></ORDERS>".utf8)
-        #expect(throws: BrickLink.AccountError.self) { try BrickLink.Order.parseOrders(xml, database: nil) }
+        #expect(throws: BrickLink.AccountError.self) { try BrickLink.Order.parseOrders(xml, catalog: nil) }
     }
 
     @Test func ordersSurviveCoding() throws {
-        let orders = try BrickLink.Order.parseOrders(accountFixture("orders-received.xml"), database: nil)
+        let orders = try BrickLink.Order.parseOrders(accountFixture("orders-received.xml"), catalog: nil)
         let decoded = try PropertyListDecoder().decode([BrickLink.Order].self, from: PropertyListEncoder().encode(orders))
         #expect(decoded == orders)
-        #expect(try decoded[3].inventory(database: nil).inventory.lots.count == 2)
+        #expect(try decoded[3].inventory(catalog: nil).inventory.lots.count == 2)
     }
 
     @Test func addressAndPhone() throws {
@@ -196,7 +198,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
     }
 
     @Test func storeCart() throws {
-        let (lots, report) = try BrickLink.Cart.parseStoreCart(accountFixture("storecart.json"), database: nil)
+        let (lots, report) = try BrickLink.Cart.parseStoreCart(accountFixture("storecart.json"), catalog: nil)
         #expect(report == BrickLink.ParseReport())
         #expect(lots.count == 3)
         #expect(lots[0].itemID == "3001")
@@ -228,7 +230,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         #expect(lists[3].itemLeftCount == 0)
 
         // MAXPRICE -1 is "no maximum"; CONDITION X is "any" (not used), and uploads omit it.
-        let wanted = try BrickLink.importXML(accountFixture("wantedlist.xml"), source: .wanted, database: nil)
+        let wanted = try BrickLink.importXML(accountFixture("wantedlist.xml"), source: .wanted, catalog: nil)
         #expect(wanted.lots.map(\.quantity) == [2, 2, 2, 20])
         #expect(wanted.lots.map(\.price) == [0, 0, 0, 0.1])
         #expect(wanted.lots.map(\.condition) == [.any, .any, .any, .new])
@@ -242,8 +244,8 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
     }
 
     @Test func orderMerge() throws {
-        let fetched = try BrickLink.Order.parseOrders(accountFixture("orders-received.xml"), database: nil)
-        var cached = try BrickLink.Order.parseOrders(accountFixture("orders-placed.xml"), database: nil)
+        let fetched = try BrickLink.Order.parseOrders(accountFixture("orders-received.xml"), catalog: nil)
+        var cached = try BrickLink.Order.parseOrders(accountFixture("orders-placed.xml"), catalog: nil)
         var old = fetched[3]
         old.status = .paid
         old.address = "somewhere"
@@ -490,7 +492,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         let (account, _) = makeAccount()
         let copies = folder.url.appending(path: "BrickLink")
         func makeWorkspace(account: BrickLinkAccount) -> Workspace {
-            Workspace(database: DatabaseStore(directory: folder.url.appending(path: "DB"), remote: URL(string: "https://db.stub/db")!,
+            Workspace(catalog: CatalogStore(source: BrickStoreCatalogSource(remote: URL(string: "https://db.stub/db")!), directory: folder.url.appending(path: "DB"),
                                               session: HostStub.session),
                       library: Library(folderURL: folder.url.appending(path: "Library")),
                       recents: RecentFiles(defaults: UserDefaults(suiteName: "BrickStoreKitTests-\(UUID().uuidString)")!),
@@ -499,7 +501,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         let workspace = makeWorkspace(account: account)
         // No catalog: documents load without one.
         HostStub.serve("db.stub") { _, _ in (404, Data()) }
-        workspace.database.start()
+        workspace.catalog.start()
         await account.start()
 
         // Opening downloads once; the document is titled after the source and edits like any other.
@@ -543,7 +545,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         let saved = try await workspace.saveToLibrary(.cart(sellerID: 222))
         guard case let .library(savedName) = saved else { Issue.record("not a library id"); return }
         let savedURL = try #require(workspace.library.url(forFileName: savedName))
-        #expect(try BrickLink.Inventory(bsx: Data(contentsOf: savedURL), database: nil).purpose == .purchase)
+        #expect(try BrickLink.Inventory(bsx: Data(contentsOf: savedURL), catalog: nil).purpose == .purchase)
         #expect(workspace.library.items.map(\.id) == [saved])
         #expect(workspace.title(for: saved) == workspace.title(for: cart))
         await #expect(throws: BrickLink.AccountError.notFound("This cart")) { try await workspace.open(.cart(sellerID: 1)) }
@@ -569,13 +571,13 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         func serveStore(_ xml: String, session: Int = 200) { serve(session: session, ["/invExcelFinal.asp": { _, _ in (200, [:], Data(xml.utf8)) }]) }
         serveStore(original)
         let (account, _) = makeAccount()
-        let workspace = Workspace(database: DatabaseStore(directory: folder.url.appending(path: "DB"), remote: URL(string: "https://db.stub/db")!,
+        let workspace = Workspace(catalog: CatalogStore(source: BrickStoreCatalogSource(remote: URL(string: "https://db.stub/db")!), directory: folder.url.appending(path: "DB"),
                                                           session: HostStub.session),
                                   library: Library(folderURL: folder.url.appending(path: "Library")),
                                   recents: RecentFiles(defaults: UserDefaults(suiteName: "BrickStoreKitTests-\(UUID().uuidString)")!),
                                   account: account, brickLinkFolderURL: folder.url.appending(path: "BrickLink"))
         HostStub.serve("db.stub") { _, _ in (404, Data()) }
-        workspace.database.start()
+        workspace.catalog.start()
         await account.start()
 
         let id = try await workspace.open(.store)
@@ -620,14 +622,14 @@ final class Bounce: Sendable {
 
 @Suite struct AccountCatalogTests {
     @Test func downloadedLotsResolve() async throws {
-        let (db, _) = try await Fixture.database.value
-        let store = try BrickLink.importXML(accountFixture("store.xml"), source: .store, database: db)
+        let (db, _) = try await Fixture.catalog.value
+        let store = try BrickLink.importXML(accountFixture("store.xml"), source: .store, catalog: db)
         #expect(store.report == BrickLink.ParseReport())
         #expect(store.lots[0].item?.id == "2335")
         #expect(store.lots[3].item?.id == "3001")
         #expect(store.lots[3].color?.id == 5)
 
-        let (lots, report) = try BrickLink.Cart.parseStoreCart(accountFixture("storecart.json"), database: db)
+        let (lots, report) = try BrickLink.Cart.parseStoreCart(accountFixture("storecart.json"), catalog: db)
         #expect(report.invalidLotCount == 1)
         #expect(lots[0].item?.id == "3001")
         #expect(lots[1].item?.id == "10179-1")
@@ -635,15 +637,15 @@ final class Bounce: Sendable {
         #expect(lots[2].isIncomplete)
         #expect(lots[2].incomplete?.itemID == "nope-xyz")
 
-        let orders = try BrickLink.Order.parseOrders(accountFixture("orders-received.xml"), database: db)
-        let (recordedInventory, recordedReport) = try orders[0].inventory(database: db)
+        let orders = try BrickLink.Order.parseOrders(accountFixture("orders-received.xml"), catalog: db)
+        let (recordedInventory, recordedReport) = try orders[0].inventory(catalog: db)
         #expect(recordedReport == BrickLink.ParseReport())
         #expect(recordedInventory.lots[0].item?.id == "sw1178")
-        let (orderInventory, orderReport) = try orders[3].inventory(database: db)
+        let (orderInventory, orderReport) = try orders[3].inventory(catalog: db)
         #expect(orderReport.invalidLotCount == 0)
         #expect(orderInventory.lots[0].quantity == 1752)
 
-        let wanted = try BrickLink.importXML(accountFixture("wantedlist.xml"), source: .wanted, database: db)
+        let wanted = try BrickLink.importXML(accountFixture("wantedlist.xml"), source: .wanted, catalog: db)
         #expect(wanted.report == BrickLink.ParseReport())
         #expect(wanted.purpose == .build)
         #expect(wanted.lots.contains { $0.have == 2 && $0.quantity == 2 })
@@ -652,10 +654,10 @@ final class Bounce: Sendable {
 
     /// Everything the demo account serves parses, and every lot is a real catalog item and color.
     @MainActor @Test func demoAccount() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         #expect(BrickLink.AccountClient.isWellFormed(accessToken: BrickLink.AccountClient.demoAccessToken))
         let account = BrickLinkAccount(credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil)
-        account.database = { db }
+        account.catalog = { db }
         try await account.signIn(accessToken: " demo\n")
         #expect(account.isDemo && account.isAuthenticated)
 
@@ -695,15 +697,15 @@ final class Bounce: Sendable {
     }
 
     @Test func uploads() async throws {
-        let (db, _) = try await Fixture.database.value
-        var inventory = try BrickLink.importXML(accountFixture("store.xml"), source: .store, database: db).inventory
-        var upload = inventory.massUpdate(database: db)
+        let (db, _) = try await Fixture.catalog.value
+        var inventory = try BrickLink.importXML(accountFixture("store.xml"), source: .store, catalog: db).inventory
+        var upload = inventory.massUpdate(catalog: db)
         #expect(upload.warnings == [.noDifferences])
         #expect(upload.page == BrickLink.WebPage.inventoryUpdate)
 
         inventory.lots[3].quantity -= 20
         inventory.lots[3].price = 0.2
-        upload = inventory.massUpdate(database: db)
+        upload = inventory.massUpdate(catalog: db)
         #expect(upload.warnings == [])
         #expect(upload.changes.lots == 1 && upload.changes.quantity == 1 && upload.changes.price == 1)
         #expect(upload.changes.otherFields == 0 && upload.changes.removals == 0)
@@ -712,15 +714,15 @@ final class Bounce: Sendable {
 
         var added = inventory.lots[3].duplicated()
         inventory.lots.append(added)
-        #expect(inventory.massUpdate(database: db).warnings == [.duplicateLotIDs])
+        #expect(inventory.massUpdate(catalog: db).warnings == [.duplicateLotIDs])
         added.lotID = 0
         inventory.lots[5] = added
-        #expect(inventory.massUpdate(database: db).warnings == [.lotsWithoutLotID])
+        #expect(inventory.massUpdate(catalog: db).warnings == [.lotsWithoutLotID])
 
         let wanted = inventory.wantedListUpload(wantedListID: 12345)
         #expect(wanted.page == BrickLink.WebPage.wantedListUpload)
         #expect(wanted.xml.contains("<WANTEDLISTID>12345</WANTEDLISTID>"))
-        #expect(inventory.massUpload(database: db).page == BrickLink.WebPage.inventoryUpload)
+        #expect(inventory.massUpload(catalog: db).page == BrickLink.WebPage.inventoryUpload)
     }
 
     @Test func uploadBatches() {

@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 @Suite struct CatalogSearchTermTests {
@@ -42,7 +44,7 @@ import Testing
         func color(_ id: UInt32, _ name: String, _ rgb: BrickLink.RGBA?, popularity: Float = 0) -> BrickLink.Color {
             .init(index: Int(id), id: id, name: name, rgb: rgb, type: .solid, ldrawID: 0, ldrawColor: nil, ldrawEdgeColor: nil,
                   luminance: 0, particleMinSize: 0, particleMaxSize: 0, particleFraction: 0, particleVFraction: 0,
-                  particleColor: nil, rawPopularity: popularity, rawYearFrom: 0, rawYearTo: 0)
+                  particleColor: nil, popularity: popularity)
         }
         let colors = [color(1, "Blue", blue, popularity: 0.5), color(2, "Red", red), color(3, "Gray", .init(red: 9, green: 9, blue: 9, alpha: 255), popularity: 0.9)]
         #expect(colors.sorted(by: .hue).map(\.name) == ["Gray", "Red", "Blue"])
@@ -53,10 +55,10 @@ import Testing
 
 @Suite struct RealCatalogSearchTests {
     static let index: Task<BrickLink.CatalogIndex, any Error> = Task {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let clock = ContinuousClock()
         var index: BrickLink.CatalogIndex?
-        let elapsed = clock.measure { index = BrickLink.CatalogIndex(database: db) }
+        let elapsed = clock.measure { index = BrickLink.CatalogIndex(catalog: db) }
         print("Built catalog index in \(elapsed): \(index!.text.count / 1024) KB text, \(index!.pccs.count) PCCs")
         return index!
     }
@@ -73,7 +75,7 @@ import Testing
 
     @Test func termsAndFilters() async throws {
         let index = try await Self.index.value
-        let db = index.database
+        let db = index.catalog
         let parts = try #require(db.itemType(id: "P")).index
         let brick = try #require(db.category(id: 5)).index
 
@@ -101,7 +103,7 @@ import Testing
     }
 
     @Test func filtersByYearRange() async throws {
-        let sets = try await Self.index.value.database.itemType(id: "S")!.index
+        let sets = try await Self.index.value.catalog.itemType(id: "S")!.index
         let items = try await search(.init(itemTypeIndex: sets, minYear: 2000, maxYear: 2005))
         #expect(!items.isEmpty)
         #expect(items.allSatisfy { ($0.yearReleased ?? 0) >= 2000 && ($0.yearLastProduced ?? 9999) <= 2005 })
@@ -112,7 +114,7 @@ import Testing
     }
 
     @Test func sortsNaturallyByIDAndName() async throws {
-        let db = try await Self.index.value.database
+        let db = try await Self.index.value.catalog
         let brick = try #require(db.category(id: 5)).index
         let byID = try await search(.init(categoryIndex: brick))
         let ids = byID.map(\.id)
@@ -127,7 +129,7 @@ import Testing
         let index = try await Self.index.value
         let (code, packed) = try #require(index.pccs.first)
         let result = try #require(index.search(.init(text: String(code))))
-        let item = index.database.items[Int(packed >> 12)]
+        let item = index.catalog.items[Int(packed >> 12)]
         #expect(result.items.first == item)
         #expect(result.pccColorIndexes[item.index] == Int(packed & 0xfff))
         #expect(index.partColorCode(code)?.item == item)
@@ -138,7 +140,7 @@ import Testing
         let clock = ContinuousClock()
         var count = 0
         let elapsed = clock.measure { count = index.search(.init(text: "plate"))?.items.count ?? 0 }
-        print("Searched \(index.database.items.count) items for \"plate\" in \(elapsed): \(count) matches")
+        print("Searched \(index.catalog.items.count) items for \"plate\" in \(elapsed): \(count) matches")
         #expect(count > 1000)
         #if !DEBUG
         #expect(elapsed < .milliseconds(100))
@@ -146,7 +148,7 @@ import Testing
     }
 
     @Test func changeItemKeepsOrFixesColors() async throws {
-        let db = try await Self.index.value.database
+        let db = try await Self.index.value.catalog
         let brick = try #require(db.item(typeID: "P", id: "3001")), plate = try #require(db.item(typeID: "P", id: "3020"))
         let set = try #require(db.items.first { $0.itemTypeID == "S" })
         let red = try #require(db.color(id: 5))

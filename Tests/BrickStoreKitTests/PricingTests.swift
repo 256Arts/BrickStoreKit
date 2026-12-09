@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 private func near(_ a: Double?, _ b: Double) -> Bool { a.map { abs($0 - b) < 1e-9 } ?? false }
@@ -113,7 +115,7 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
 
 @Suite struct SuggestedPricesTests {
     @Test func appliesToLotsWithCachedGuides() async throws {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         let brick = try #require(db.item(typeID: "P", id: "3001"))
         func lot(color: UInt32, price: Double, comments: String = "") throws -> BrickLink.Lot {
             var lot = BrickLink.Lot(item: brick, color: try #require(db.color(id: color)))

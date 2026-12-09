@@ -58,7 +58,7 @@ extension Workspace {
         let document = documents[id]
         // Let a pending autosave land first, so it can't overwrite the download.
         await document?.save()
-        let data = inventory.bsxData(changelogID: database.database?.latestChangelogID ?? 0)
+        let data = inventory.bsxData(changelogID: catalog.catalog?.latestChangelogID ?? 0)
         let folder = brickLinkFolderURL, url = folder.appending(path: source.fileName)
         try await Task.detached {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -68,7 +68,7 @@ extension Workspace {
         saveBrickLinkIndex()
         if let document {
             document.customTitle = title
-            await document.load(database: await loadedDatabase())
+            await document.load(catalog: await loadedCatalog())
         }
         return id
     }

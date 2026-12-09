@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 @Suite struct LotScopeTests {
@@ -7,7 +9,7 @@ import Testing
 
     /// Brick 2 x 4 in Black, from the catalog.
     private static let catalog: Task<(BrickLink.Item, BrickLink.Color), any Error> = Task {
-        let (db, _) = try await Fixture.database.value
+        let (db, _) = try await Fixture.catalog.value
         return (try #require(db.item(typeID: "P", id: "3001")), try #require(db.color(id: 11)))
     }
 

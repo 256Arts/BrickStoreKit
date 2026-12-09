@@ -10,12 +10,19 @@ let package = Package(
         .macOS("27.0"),
     ],
     products: [
-        // BrickLink catalog database, inventories (.bsx), BrickLink account access, inventory
-        // operations, and the shared action layer behind App Intents and the Mac MCP server.
+        // BrickStock's GPL layer over BrickKit: the BrickStore catalog database (converted to BrickKit's catalog),
+        // the BrickStore-token account access and affiliate price guides, documents/workspace, and the shared action
+        // layer behind App Intents and the Mac MCP server. Re-exports BrickCore and BrickInventoryTools.
         .library(name: "BrickStoreKit", targets: ["BrickStoreKit"]),
     ],
+    dependencies: [
+        .package(path: "../BrickKit"),
+    ],
     targets: [
-        .target(name: "BrickStoreKit"),
+        .target(name: "BrickStoreKit", dependencies: [
+            .product(name: "BrickCore", package: "BrickKit"),
+            .product(name: "BrickInventoryTools", package: "BrickKit"),
+        ]),
         .testTarget(
             name: "BrickStoreKitTests",
             dependencies: ["BrickStoreKit"],

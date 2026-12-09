@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 /// `Inventory.sync(withStore:)`: merging a fresh store download into the working copy.
@@ -208,20 +210,20 @@ struct StoreSyncTests {
         var excluded = Self.lot("G", lotID: 0)
         excluded.status = .exclude
         inventory.lots.append(excluded)
-        let upload = inventory.addedLotsUpload(database: nil)
+        let upload = inventory.addedLotsUpload(catalog: nil)
         #expect(upload.page == BrickLink.WebPage.inventoryUpload)
         // Incomplete (unresolved) lots can't be uploaded.
         #expect(!upload.xml.contains("<ITEM>"))
     }
 
-    /// A catalog update at launch replaces the database: the working copy's lots, resolved against the
+    /// A catalog update at launch replaces the catalog: the working copy's lots, resolved against the
     /// old one, must still match a store download resolved against the new one.
     @Test func reloadedCatalogChangesNothing() async throws {
-        let (db, url) = try await Fixture.database.value
-        let newer = try BrickLink.Database(contentsOf: url)
+        let (db, url) = try await Fixture.catalog.value
+        let newer = try BrickLink.Catalog(contentsOf: url)
         let xml = try accountFixture("store.xml")
-        var inventory = try BrickLink.importXML(xml, source: .store, database: db).inventory
-        let report = inventory.sync(withStore: try BrickLink.importXML(xml, source: .store, database: newer).inventory)
+        var inventory = try BrickLink.importXML(xml, source: .store, catalog: db).inventory
+        let report = inventory.sync(withStore: try BrickLink.importXML(xml, source: .store, catalog: newer).inventory)
         #expect(inventory.changedLots.isEmpty && report.pending == 0 && !inventory.hasChanges)
     }
 }

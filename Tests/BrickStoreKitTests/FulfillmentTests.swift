@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 @MainActor @Suite struct FulfillmentTests {
@@ -58,7 +60,7 @@ import Testing
         let workspace = makeOfflineWorkspace(folder)
         let account = workspace.account
         // Downloads wait for the catalog to load (here: to fail, it can't be downloaded).
-        workspace.database.start()
+        workspace.catalog.start()
         try await account.signIn(accessToken: BrickLink.AccountClient.demoAccessToken)
 
         // Nothing cached yet: the first download announces nothing.

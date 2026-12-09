@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+@testable import BrickCore
+@testable import BrickInventoryTools
 @testable import BrickStoreKit
 
 /// A fresh folder per test, removed afterwards.
@@ -57,7 +59,7 @@ final class TemporaryFolder {
         document.autosaveDelay = nil
         // Without a running event loop, every edit would land in one event group.
         document.undoManager.groupsByEvent = false
-        await document.load(database: nil)
+        await document.load(catalog: nil)
         return document
     }
 
@@ -101,7 +103,7 @@ final class TemporaryFolder {
         #expect(document.saveError == nil)
 
         let reopened = InventoryDocument(id: document.id, fileURL: document.fileURL)
-        await reopened.load(database: nil)
+        await reopened.load(catalog: nil)
         #expect(reopened.inventory.lots.count == document.inventory.lots.count)
         #expect(reopened.inventory.lots[0].remarks == "Saved")
     }
@@ -111,7 +113,7 @@ final class TemporaryFolder {
         let url = folder.url.appending(path: "bad.bsx")
         try Data("<html/>".utf8).write(to: url)
         let document = InventoryDocument(id: .library("bad.bsx"), fileURL: url)
-        await document.load(database: nil)
+        await document.load(catalog: nil)
         guard case .failed = document.state else { Issue.record("expected failure"); return }
         document.modify("Nothing") { $0.lots = [] }
         #expect(!document.canUndo)
@@ -122,9 +124,9 @@ final class TemporaryFolder {
     func makeWorkspace(_ folder: TemporaryFolder) -> (Workspace, UserDefaults) {
         let defaults = UserDefaults(suiteName: "BrickStoreKitTests-\(UUID().uuidString)")!
         let library = Library(folderURL: folder.url.appending(path: "Library"))
-        // A database store that never finds a catalog, so documents load without one.
-        let database = DatabaseStore(directory: folder.url.appending(path: "DB"), remote: URL(string: "https://invalid.invalid/db")!)
-        return (Workspace(database: database, library: library, recents: RecentFiles(defaults: defaults),
+        // A catalog store that never finds a catalog, so documents load without one.
+        let catalog = CatalogStore(source: BrickStoreCatalogSource(remote: URL(string: "https://invalid.invalid/db")!), directory: folder.url.appending(path: "DB"))
+        return (Workspace(catalog: catalog, library: library, recents: RecentFiles(defaults: defaults),
                            account: BrickLinkAccount(credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil)), defaults)
     }
 
@@ -168,7 +170,7 @@ final class TemporaryFolder {
         let id = try await workspace.newInventory(named: "Parts")
         let document = try #require(workspace.document(for: id))
         // The workspace's own load waits for a catalog that never loads here.
-        await document.load(database: nil)
+        await document.load(catalog: nil)
         var lot = BrickLink.Lot()
         lot.incomplete = incomplete("3001")
         lot.quantity = 3
@@ -178,7 +180,7 @@ final class TemporaryFolder {
         #expect(copy == .library("Parts copy.bsx"))
         #expect(try await workspace.duplicate(id) == .library("Parts copy 2.bsx"))
         let url = try #require(workspace.library.url(forFileName: "Parts copy.bsx"))
-        let duplicated = try BrickLink.Inventory(bsx: Data(contentsOf: url), database: nil)
+        let duplicated = try BrickLink.Inventory(bsx: Data(contentsOf: url), catalog: nil)
         #expect(duplicated.lots.map(\.quantity) == [3])
     }
 }
@@ -203,7 +205,7 @@ final class TemporaryFolder {
         lot.condition = .used
         lot.remarks = "Bin \"A\", left"
         let csv = BrickLink.Inventory(lots: [lot]).csv()
-        let imported = try BrickLink.importInventory(Data(csv.utf8), format: .delimitedText, database: nil)
+        let imported = try BrickLink.importInventory(Data(csv.utf8), format: .delimitedText, catalog: nil)
         let back = try #require(imported.lots.first)
         #expect(imported.lots.count == 1)
         #expect(back.itemID == "3001")

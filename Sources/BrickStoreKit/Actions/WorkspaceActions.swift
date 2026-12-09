@@ -24,14 +24,14 @@ public struct WorkspaceActions {
     /// Starts what the actions need — the catalog and the library — without the rest of
     /// `Workspace.start()` (account, exchange rates), which the app does anyway.
     func prepare() async {
-        workspace.database.start()
+        workspace.catalog.start()
         await workspace.library.start()
     }
 
-    func database() async throws(ActionError) -> BrickLink.Database {
+    func catalog() async throws(ActionError) -> BrickLink.Catalog {
         await prepare()
-        guard let database = await workspace.loadedDatabase() else { throw .catalogUnavailable }
-        return database
+        guard let catalog = await workspace.loadedCatalog() else { throw .catalogUnavailable }
+        return catalog
     }
 }
 
@@ -139,7 +139,7 @@ public enum ColorReference: Hashable, Sendable, ExpressibleByStringLiteral {
     public init(stringLiteral value: String) { self = .name(value) }
 }
 
-extension BrickLink.Database {
+extension BrickLink.Catalog {
     /// An item type by letter (`p`, `S`) or full name (`minifig`).
     public func itemType(named text: String) -> BrickLink.ItemType? {
         let text = text.trimmingCharacters(in: .whitespaces)

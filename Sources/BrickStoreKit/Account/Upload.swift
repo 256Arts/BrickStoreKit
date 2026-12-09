@@ -91,20 +91,20 @@ extension BrickLink {
 
 extension BrickLink.Inventory {
     /// A mass update of the lots changed since the difference base (store inventory edits).
-    public func massUpdate(database: BrickLink.Database?) -> BrickLink.Upload {
-        BrickLink.Upload(items: brickLinkUpdateXMLItems(database: database), page: BrickLink.WebPage.inventoryUpdate,
+    public func massUpdate(catalog: BrickLink.Catalog?) -> BrickLink.Upload {
+        BrickLink.Upload(items: brickLinkUpdateXMLItems(catalog: catalog), page: BrickLink.WebPage.inventoryUpdate,
                          warnings: updateWarnings, changes: updateChanges)
     }
 
     /// A mass upload of every lot (new store lots).
-    public func massUpload(database: BrickLink.Database?) -> BrickLink.Upload {
-        BrickLink.Upload(items: lots.brickLinkXMLItems(database: database), page: BrickLink.WebPage.inventoryUpload)
+    public func massUpload(catalog: BrickLink.Catalog?) -> BrickLink.Upload {
+        BrickLink.Upload(items: lots.brickLinkXMLItems(catalog: catalog), page: BrickLink.WebPage.inventoryUpload)
     }
 
     /// A mass upload of the lots added since the difference base (new store lots next to an update).
-    public func addedLotsUpload(database: BrickLink.Database?) -> BrickLink.Upload {
+    public func addedLotsUpload(catalog: BrickLink.Catalog?) -> BrickLink.Upload {
         let added = addedLots.filter { $0.incomplete == nil && $0.status != .exclude }
-        return BrickLink.Upload(items: added.brickLinkXMLItems(database: database), page: BrickLink.WebPage.inventoryUpload)
+        return BrickLink.Upload(items: added.brickLinkXMLItems(catalog: catalog), page: BrickLink.WebPage.inventoryUpload)
     }
 
     /// A wanted list upload; `wantedListID` `nil` targets the default list.
