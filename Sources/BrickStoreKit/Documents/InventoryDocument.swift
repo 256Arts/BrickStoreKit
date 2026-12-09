@@ -223,6 +223,9 @@ public final class InventoryDocument {
         }
     }
 
+    /// The catalog changelog id `.bsx` data is written with (for subsets of the lots, see `BrickLink.Inventory.bsxData(changelogID:)`).
+    public var currentChangelogID: UInt32 { changelogID() }
+
     /// The current contents as `.bsx` data (Save As / export).
     public func bsxData() -> Data {
         inventory.bsxData(changelogID: changelogID())
