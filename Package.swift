@@ -16,7 +16,7 @@ let package = Package(
         .library(name: "BrickStoreKit", targets: ["BrickStoreKit"]),
     ],
     dependencies: [
-        .package(path: "../BrickKit"),
+        .package(url: "https://github.com/256Arts/BrickKit", branch: "main"),
     ],
     targets: [
         .target(name: "BrickStoreKit", dependencies: [
