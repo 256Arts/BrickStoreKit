@@ -312,7 +312,7 @@ public enum PriceGuidePeriodOption: String, AppEnum {
         .lastSixMonths: "Last 6 Months Sales", .current: "Current Listings",
     ]
 
-    var time: BrickLink.PriceGuide.Time { self == .lastSixMonths ? .pastSix : .current }
+    var time: BrickLink.PriceGuide.Time { self == .lastSixMonths ? .recentSales : .current }
 }
 
 public enum PriceOption: String, AppEnum {

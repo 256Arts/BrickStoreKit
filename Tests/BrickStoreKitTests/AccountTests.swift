@@ -52,17 +52,17 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         let result = try BrickLink.importXML(accountFixture("store.xml"), source: .store, catalog: nil)
         #expect(result.currencyCode == "USD")
         #expect(result.lots.count == 5)
-        // Recorded lots: date-only DATEADDED (UTC midnight), empty or EST DATELASTSOLD, missing REMARKS.
+        // Recorded lots: date-only DATEADDED (midnight in New York), empty or Eastern-time DATELASTSOLD, missing REMARKS.
         let recorded = result.lots[0]
         #expect(recorded.lotID == 400_000_001)
         #expect(recorded.itemID == "2335")
         #expect(recorded.colorID == 69)
         #expect(recorded.sale == 20)
         #expect(recorded.remarks == "1.1")
-        #expect(recorded.dateAdded == Date(timeIntervalSince1970: 1_606_608_000))
+        #expect(recorded.dateAdded == Date(timeIntervalSince1970: 1_606_626_000)) // 2020-11-29 00:00 EST
         #expect(recorded.dateLastSold == nil)
         #expect(result.lots[1].condition == .used)
-        #expect(result.lots[1].dateLastSold == Date(timeIntervalSince1970: 1_621_185_540))
+        #expect(result.lots[1].dateLastSold == Date(timeIntervalSince1970: 1_621_181_940)) // 12:19 PM EDT
         #expect(result.lots[2].remarks.isEmpty)
 
         let brick = result.lots[3]
@@ -516,7 +516,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         #expect(document.inventory.lots[0].lotID == 400_000_001)
         #expect(document.purpose == .store && !document.canChangePurpose)
         let lot = document.inventory.lots[3].id
-        try document.apply(.setNumber(.quantity, 1, lots: [lot]))
+        try document.apply(.modify(field: .quantity, operation: .set(to: 1), lots: Set([lot])))
         #expect(document.inventory.changedLots.count == 1)
         await document.save()
 
@@ -535,7 +535,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
 
         // Orders and carts: looked up (and downloaded) by id.
         let order = try await workspace.open(.order("21000001"))
-        #expect(workspace.title(for: order)?.hasPrefix("Order 21000001") == true)
+        #expect(workspace.title(for: order)?.hasPrefix("Order #21000001") == true)
         let orderDocument = try #require(workspace.document(for: order))
         while orderDocument.state != .ready { await Task.yield() }
         #expect(orderDocument.inventory.lots.count == 2)
@@ -552,7 +552,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
 
         // Refreshing a read-only copy replaces it; an edited one is saved to the library first.
         #expect(try await workspace.refresh(.order("21000001")) == .replaced)
-        try orderDocument.apply(.setNumber(.quantity, 99, lots: [orderDocument.inventory.lots[0].id]))
+        try orderDocument.apply(.modify(field: .quantity, operation: .set(to: 99), lots: Set([orderDocument.inventory.lots[0].id])))
         guard case let .replacedAfterSaving(edited) = try await workspace.refresh(.order("21000001")) else { Issue.record("not saved"); return }
         #expect(workspace.library.items.count == 2 && workspace.library.items.map(\.id).contains(edited))
         #expect(!orderDocument.inventory.hasChanges)
@@ -585,8 +585,8 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         document.autosaveDelay = nil
         while document.state != .ready { await Task.yield() } // the workspace loads it
         let lots = document.inventory.lots.map(\.id)
-        try document.apply(.setNumber(.quantity, 5, lots: [lots[0]])) // 2 → 5
-        try document.apply(.setNumber(.quantity, 3, lots: [lots[1]])) // 1 → 3
+        try document.apply(.modify(field: .quantity, operation: .set(to: 5), lots: Set([lots[0]]))) // 2 → 5
+        try document.apply(.modify(field: .quantity, operation: .set(to: 3), lots: Set([lots[1]]))) // 1 → 3
 
         #expect(document.inventory.changedLots.count == 2)
 
@@ -635,7 +635,7 @@ final class Bounce: Sendable {
         #expect(lots[1].item?.id == "10179-1")
         #expect(lots[1].subCondition == .complete)
         #expect(lots[2].isIncomplete)
-        #expect(lots[2].incomplete?.itemID == "nope-xyz")
+        #expect(lots[2].reference.raw.itemID == "nope-xyz")
 
         let orders = try BrickLink.Order.parseOrders(accountFixture("orders-received.xml"), catalog: db)
         let (recordedInventory, recordedReport) = try orders[0].inventory(catalog: db)
@@ -713,6 +713,7 @@ final class Bounce: Sendable {
         #expect(!upload.xml.contains("401234568"))
 
         var added = inventory.lots[3].duplicated()
+        added.lotID = inventory.lots[3].lotID
         inventory.lots.append(added)
         #expect(inventory.massUpdate(catalog: db).warnings == [.duplicateLotIDs])
         added.lotID = 0
@@ -732,7 +733,7 @@ final class Bounce: Sendable {
         #expect(batches.map(\.lots) == [0 ..< 2, 2 ..< 4, 4 ..< 5])
         #expect(batches[2].xml == "<INVENTORY><ITEM>4</ITEM></INVENTORY>")
         #expect(upload.batches(of: 10).map(\.xml) == [upload.xml])
-        #expect(BrickLink.Upload(items: [], page: BrickLink.WebPage.inventoryUpdate).xml == "<INVENTORY/>")
+        #expect(BrickLink.Upload(items: [], page: BrickLink.WebPage.inventoryUpdate).xml == "<INVENTORY></INVENTORY>")
     }
 }
 

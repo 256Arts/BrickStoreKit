@@ -7,12 +7,7 @@ import Testing
 /// `Inventory.sync(withStore:)`: merging a fresh store download into the working copy.
 struct StoreSyncTests {
     static func lot(_ itemID: String, lotID: UInt32, quantity: Int = 10, price: Double = 1) -> BrickLink.Lot {
-        var lot = BrickLink.Lot()
-        var incomplete = BrickLink.Incomplete()
-        incomplete.itemID = itemID
-        incomplete.itemTypeID = "P"
-        incomplete.colorID = 11
-        lot.incomplete = incomplete
+        var lot = BrickLink.Lot(reference: .unresolved(BrickLink.RawReference(itemTypeID: "P", itemID: itemID, colorID: 11)))
         lot.lotID = lotID
         lot.quantity = quantity
         lot.price = price
@@ -26,7 +21,11 @@ struct StoreSyncTests {
 
     /// The store as BrickLink has it: `working()` with `change` applied, under fresh ids.
     static func store(_ change: (inout [BrickLink.Lot]) -> Void = { _ in }) -> BrickLink.Inventory {
-        var lots = working().lots.map { $0.duplicated() }
+        var lots = working().lots.map { lot in
+            var copy = lot.duplicated()
+            copy.lotID = lot.lotID
+            return copy
+        }
         change(&lots)
         return BrickLink.Inventory(lots: lots)
     }

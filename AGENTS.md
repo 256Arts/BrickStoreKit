@@ -19,7 +19,7 @@ A rewrite of the Qt app [rgriebl/brickstore](https://github.com/rgriebl/bricksto
 ## Catalog (`Sources/BrickStoreKit/Catalog`)
 
 - `BrickStoreCatalogSource` (a BrickKit `CatalogSource`) downloads `database-v12.lzma`, checks it, converts it with
-  `BrickStoreDatabase` into BrickKit's catalog file (`catalog-v1.bkct`, same item/color order so indexes match) and saves
+  `BrickStoreDatabase` into BrickKit's catalog file (`catalog-v2.bkct`, same item/color order so indexes match) and saves
   its API keys to `brickstore-api-keys.plist`; the app only ever opens the converted `BrickLink.Catalog`. Conversion ~0.4 s
   release. `Workspace.defaultCatalogStore()` keeps it in `Application Support/BrickStoreKit` (old `database-v12*` files
   there are deleted after a successful update).
@@ -35,7 +35,7 @@ A rewrite of the Qt app [rgriebl/brickstore](https://github.com/rgriebl/bricksto
 
 - Live in BrickKit (see its AGENTS.md); their real-catalog tests stay here. Price guides come from
   `AffiliatePriceGuideProvider` (`api.bricklink.com/api/affiliate/v1/price_guide_batch`, key from the database), batched
-  ≤500 per request / ≤100 ms wait. API naming trap: `total_quantity` = lots, `unit_quantity` = items.
+  ≤500 per request (BrickKit batches by load: a lone request is sent at once). API naming trap: `total_quantity` = lots, `unit_quantity` = items.
 - `.bsx` and BrickLink XML writers match `QXmlStreamWriter` byte for byte; fixtures in `Tests/.../Fixtures` come from the
   desktop app (see its README). Upstream `textimport.cpp` is the catalog DB builder, not a user import — not ported.
 - `BRICKSTORE_LIVE_TESTS=1 swift test --filter LiveTests` hits BrickLink for real.

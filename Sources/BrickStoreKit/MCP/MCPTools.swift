@@ -245,7 +245,7 @@ private enum Schema {
         "price": number("Unit price in the inventory’s currency"),
         "cost": number("Unit cost in the inventory’s currency"),
         "bulk_quantity": integer(),
-        "sale": integer("Sale in percent (-99 to 100)"),
+        "sale": integer("Sale in percent (0 to 99)"),
         "comments": string(),
         "remarks": string(),
         "reserved": string("BrickLink username this lot is reserved for"),

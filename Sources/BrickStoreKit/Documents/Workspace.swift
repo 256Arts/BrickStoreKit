@@ -12,7 +12,7 @@ public final class Workspace {
     /// Item pictures, shared by every window.
     public let pictures: BrickLink.PictureCache
     /// Currency rates for converting inventories and price guide prices.
-    public let exchangeRates: ExchangeRates
+    public let exchangeRates: ExchangeRateStore
     /// Which lots of received orders have been picked, synced through iCloud.
     public let pickProgress: PickProgress
 
@@ -33,7 +33,7 @@ public final class Workspace {
 
     public init(catalog: CatalogStore = Workspace.defaultCatalogStore(), library: Library = Library(), recents: RecentFiles = RecentFiles(),
                 account: BrickLinkAccount = BrickLinkAccount(), pictures: BrickLink.PictureCache = BrickLink.PictureCache(),
-                exchangeRates: ExchangeRates = ExchangeRates(),
+                exchangeRates: ExchangeRateStore = ExchangeRateStore(),
                 pickProgress: PickProgress? = nil,
                 brickLinkFolderURL: URL = Workspace.defaultBrickLinkFolderURL) {
         self.catalog = catalog
@@ -54,7 +54,7 @@ public final class Workspace {
         guard !started else { return await library.start() }
         started = true
         catalog.start()
-        Task { try? await exchangeRates.updateIfNeeded() }
+        Task { try? await exchangeRates.refreshIfStale() }
         await account.start()
         await library.start()
     }

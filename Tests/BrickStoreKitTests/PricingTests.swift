@@ -18,12 +18,12 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
 @Suite struct PricingStrategyTests {
     @Test func defaultIsSixMonthQuantityAverageRoundedToCents() {
         let strategy = BrickLink.PricingStrategy()
-        #expect(strategy.time == .pastSix && strategy.price == .quantityAverage && strategy.adjustment == 0)
-        #expect(near(strategy.price(from: guide([(.pastSix, .new, sold)]), condition: .new, currencyRate: 1, currencyCode: "USD"), 0.10))
+        #expect(strategy.time == .recentSales && strategy.price == .quantityAverage && strategy.adjustment == 0)
+        #expect(near(strategy.price(from: guide([(.recentSales, .new, sold)]), condition: .new, currencyRate: 1, currencyCode: "USD"), 0.10))
     }
 
     @Test func convertsAdjustsAndRounds() {
-        let pg = guide([(.pastSix, .new, sold)])
+        let pg = guide([(.recentSales, .new, sold)])
         var strategy = BrickLink.PricingStrategy(price: .average, adjustment: 10)
         // 0.12 USD × 1.5 × 1.1 = 0.198
         #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1.5, currencyCode: "CAD"), 0.20))
@@ -90,7 +90,7 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
     }
 
     @Test func minimumPrice() {
-        let pg = guide([(.pastSix, .new, sold)])
+        let pg = guide([(.recentSales, .new, sold)])
         var strategy = BrickLink.PricingStrategy(price: .lowest, minimumPrice: 0.07)
         #expect(near(strategy.price(from: pg, condition: .new, currencyRate: 1, currencyCode: "USD"), 0.07))
         strategy.price = .highest
@@ -103,7 +103,7 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
         #expect(near(strategy.price(from: onlyForSale, condition: .used, currencyRate: 1, currencyCode: "USD"), 0.17))
         #expect(strategy.price(from: onlyForSale, condition: .new, currencyRate: 1, currencyCode: "USD") == nil)
         #expect(strategy.price(from: nil, condition: .new, currencyRate: 1, currencyCode: "USD") == nil)
-        #expect(strategy.price(from: guide([(.pastSix, .new, sold)]), condition: .new, currencyRate: 0, currencyCode: "USD") == nil)
+        #expect(strategy.price(from: guide([(.recentSales, .new, sold)]), condition: .new, currencyRate: 0, currencyCode: "USD") == nil)
     }
 
     @Test func codableRoundTrip() throws {
@@ -118,7 +118,7 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
         let (db, _) = try await Fixture.catalog.value
         let brick = try #require(db.item(typeID: "P", id: "3001"))
         func lot(color: UInt32, price: Double, comments: String = "") throws -> BrickLink.Lot {
-            var lot = BrickLink.Lot(item: brick, color: try #require(db.color(id: color)))
+            var lot = BrickLink.Lot(item: brick, color: db.color(id: color)!)
             lot.price = price
             lot.comments = comments
             return lot
@@ -127,7 +127,7 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
         let commented = try lot(color: 5, price: 0.5, comments: "Slightly scratched")
         let noGuide = try lot(color: 11, price: 0.5)
         let key = try #require(cheap.priceGuideKey())
-        let pg = guide([(.pastSix, .new, sold)])
+        let pg = guide([(.recentSales, .new, sold)])
         let guides = [key: BrickLink.PriceGuide(key: key, data: pg.data, lastUpdated: .now)]
 
         var inventory = BrickLink.Inventory(lots: [cheap, commented, noGuide])
@@ -136,8 +136,8 @@ private let forSale = BrickLink.PriceGuide.Stats(lots: 9, quantity: 90, lowest: 
         let skipping = BrickLink.PricingStrategy(excludesCommentedLots: true)
             .suggestedPrices(for: inventory.lots, guides: guides, currencyRate: 1, currencyCode: "USD")
         #expect(Set(skipping.keys) == [cheap.id])
-        let result = try inventory.apply(.applySuggestedPrices(Set(inventory.lots.map(\.id)), prices: prices))
-        #expect(result.changedLots == 2 && result.skippedLots == 1)
+        let result = try inventory.apply(.assign(field: .price, values: BrickLink.LotNumbers(prices)))
+        #expect(result.changedLots == 2) // the lot without a price guide isn't in `prices`
         #expect(inventory.lots.map(\.price) == [0.10, 0.10, 0.5])
     }
 }

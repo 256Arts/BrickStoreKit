@@ -9,7 +9,7 @@ import Testing
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["BRICKSTORE_LIVE_TESTS"] == "1"))
 struct LiveTests {
     @Test func picture() async throws {
-        let cache = BrickLink.PictureCache(fileURL: nil)
+        let cache = BrickLink.PictureCache(directory: nil)
         let pic = try await cache.picture(for: .init(itemTypeID: "P", itemID: "3001", colorID: 5))
         #expect(pic.exists)
         #expect(pic.makeImage() != nil)
@@ -19,7 +19,7 @@ struct LiveTests {
     @Test func priceGuideBatch() async throws {
         let (_, url) = try await Fixture.catalog.value
         let key = try #require(BrickStoreCatalogSource.apiKeys(forCatalogAt: url)["affiliate"])
-        let cache = BrickLink.PriceGuideCache(provider: AffiliatePriceGuideProvider(apiKey: key), fileURL: nil)
+        let cache = BrickLink.PriceGuideCache(provider: AffiliatePriceGuideProvider(apiKey: key), directory: nil)
         let keys: [BrickLink.PriceGuide.Key] = [
             .init(itemTypeID: "P", itemID: "3001", colorID: 5),
             .init(itemTypeID: "P", itemID: "3001", colorID: 11),

@@ -71,7 +71,7 @@ public struct LotInfo: Hashable, Sendable, Codable {
         subCondition = lot.subCondition == .none ? nil : lot.subCondition.actionValue
         quantity = lot.quantity
         price = lot.price
-        cost = fuzzyIsNull(lot.cost) ? nil : lot.cost
+        cost = lot.cost == 0 ? nil : lot.cost
         bulkQuantity = lot.bulkQuantity > 1 ? lot.bulkQuantity : nil
         sale = lot.sale == 0 ? nil : lot.sale
         let tiers = lot.tierPrices.prefix { $0.quantity != 0 }.map { Tier(quantity: $0.quantity, price: $0.price) }
@@ -99,7 +99,7 @@ public struct LotChanges: Hashable, Sendable {
     /// Unit cost in the inventory's currency.
     public var cost: Double?
     public var bulkQuantity: Int?
-    /// Percent, -99…100.
+    /// Percent, 0…99.
     public var sale: Int?
     public var comments: String?
     public var remarks: String?
@@ -135,14 +135,13 @@ public struct LotChanges: Hashable, Sendable {
         var edited = lot
         if let color {
             guard let catalog else { throw .catalogUnavailable }
-            edited.color = try catalog.resolveColor(color)
+            edited.setColor(.color(try catalog.resolveColor(color)))
         }
         if let status { edited.status = status }
         if let condition { edited.condition = condition }
         if let subCondition { edited.subCondition = subCondition }
         if let stockroom { edited.stockroom = stockroom }
         if let quantity {
-            guard abs(quantity) <= BrickLink.InventoryEdit.maxQuantity else { throw .invalidValue(field: "quantity", value: String(quantity)) }
             edited.quantity = quantity
         }
         if let price {
@@ -158,7 +157,7 @@ public struct LotChanges: Hashable, Sendable {
             edited.bulkQuantity = bulkQuantity
         }
         if let sale {
-            guard (-99 ... 100).contains(sale) else { throw .invalidValue(field: "sale", value: String(sale)) }
+            guard (0 ... 99).contains(sale) else { throw .invalidValue(field: "sale", value: String(sale)) }
             edited.sale = sale
         }
         if let comments { edited.comments = comments }
@@ -371,7 +370,7 @@ extension WorkspaceActions {
             try values.apply(to: &lot, catalog: db)
             return lot
         }
-        let result = try document.apply(.add(new))
+        let result = try document.apply(.add(lots: new))
         let rows = document.inventory.lots.enumerated().filter { result.insertedLots.contains($0.element.id) }
         return LotsResult(inventory: summary(id), lots: rows.map { LotInfo($0.element, row: $0.offset) })
     }
@@ -388,9 +387,7 @@ extension WorkspaceActions {
         }
         let rows = Set(edits.map(\.row))
         let changed = Dictionary(uniqueKeysWithValues: rows.map { (lots[$0].id, lots[$0]) })
-        try document.apply(.update(Set(changed.keys), actionName: String(localized: "Edit Lots")) { lot, _ in
-            if let new = changed[lot.id] { lot = new }
-        })
+        try document.apply(.replace(lots: Array(changed.values)))
         let current = document.inventory.lots
         return LotsResult(inventory: summary(id), lots: rows.sorted().map { LotInfo(current[$0], row: $0) })
     }
@@ -406,7 +403,7 @@ extension WorkspaceActions {
             guard seen.insert(row).inserted else { throw ActionError.duplicateRow(row) }
         }
         let removed = rows.map { LotInfo(lots[$0], row: $0) }
-        try document.apply(.remove(Set(rows.map { lots[$0].id })))
+        try document.apply(.remove(lots: Set(rows.map { lots[$0].id })))
         return LotsResult(inventory: summary(id), lots: removed)
     }
 
@@ -437,11 +434,11 @@ extension WorkspaceActions {
         let item = try db.resolveItem(reference, defaultType: "S")
         guard item.hasInventory else { throw ActionError.noPartInventory(itemID: item.id) }
         let color = try color.map { reference throws(ActionError) in try db.resolveColor(reference) }
-        guard quantity != 0, abs(quantity) <= BrickLink.InventoryEdit.maxQuantity else {
+        guard quantity != 0 else {
             throw ActionError.invalidValue(field: "quantity", value: String(quantity))
         }
         var inventory = BrickLink.Inventory(partingOut: item, color: color,
-                                            options: BrickLink.PartOutOptions(quantity: quantity, condition: condition, extraParts: extraParts))
+                                            options: BrickLink.PartOutOptions(quantity: quantity, condition: condition, extraStatus: extraParts))
         inventory.currencyCode = Locale.current.currency?.identifier ?? "USD"
         let title = name ?? String(localized: "Inventory for \(item.id)")
         let fileName = title.replacing("/", with: "-").replacing(":", with: "-")
@@ -460,7 +457,7 @@ extension WorkspaceActions {
                 return lots[row]
             }
         }
-        let exported = selected.filter { $0.incomplete == nil && $0.status != .exclude }
+        let exported = selected.filter { $0.reference.isResolved && $0.status != .exclude }
         let errors = exported.count(where: { !$0.errorFields.isEmpty })
         return BrickLinkXMLExport(xml: selected.brickLinkXML(catalog: workspace.catalog.catalog),
                                   exportedLots: exported.count, lotsWithErrors: errors)

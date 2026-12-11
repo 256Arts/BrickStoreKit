@@ -140,7 +140,7 @@ extension BrickLink {
             return (inventory, result.report)
         }
 
-        /// A document title like the desktop app's: "Order 1234 (buyer)".
+        /// A document title: "Order #1234 (buyer)".
         public var title: String { String(localized: "Order #\(id) (\(otherParty))") }
     }
 }
@@ -151,7 +151,7 @@ extension BrickLink.Order {
     /// Parses an `orderExcelFinal.asp` download (`Orders::parseOrdersXML`).
     static func parseOrders(_ data: Data, catalog: BrickLink.Catalog?) throws -> [BrickLink.Order] {
         var data = data
-        if catalog?.apiQuirks.contains(.orderXMLHasUnescapedFields) ?? true {
+        if catalog?.xmlWorkarounds.contains(.unescapedOrderText) ?? true {
             data = escapeStrayAmpersands(data)
         }
         let root = try XMLReader.parse(data)

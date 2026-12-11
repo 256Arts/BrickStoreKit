@@ -8,13 +8,11 @@ public struct AffiliatePriceGuideProvider: BrickLink.PriceGuideProvider {
     public let apiKey: String
     public let session: URLSession
     public let maxBatchSize: Int
-    public let maxBatchAge: Duration
 
-    public init(apiKey: String, session: URLSession = .shared, maxBatchSize: Int = 500, maxBatchAge: Duration = .milliseconds(100)) {
+    public init(apiKey: String, session: URLSession = .shared, maxBatchSize: Int = 500) {
         self.apiKey = apiKey
         self.session = session
         self.maxBatchSize = maxBatchSize
-        self.maxBatchAge = maxBatchAge
     }
 
     public func priceGuides(for keys: [BrickLink.PriceGuide.Key], vatType: BrickLink.VatType) async throws -> [BrickLink.PriceGuide.Key: BrickLink.PriceGuide.Data] {
@@ -76,8 +74,8 @@ public struct AffiliatePriceGuideProvider: BrickLink.PriceGuideProvider {
             var data = BrickLink.PriceGuide.Data()
             data[.current, .new] = stats(entry["inventory_new"])
             data[.current, .used] = stats(entry["inventory_used"])
-            data[.pastSix, .new] = stats(entry["ordered_new"])
-            data[.pastSix, .used] = stats(entry["ordered_used"])
+            data[.recentSales, .new] = stats(entry["ordered_new"])
+            data[.recentSales, .used] = stats(entry["ordered_used"])
             result[key] = data
         }
         return result

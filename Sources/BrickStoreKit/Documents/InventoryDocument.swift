@@ -60,7 +60,7 @@ public final class InventoryDocument {
     /// downloaded before purposes existed).
     @ObservationIgnored public internal(set) var defaultPurpose: BrickLink.InventoryPurpose?
 
-    /// Replaces the file name as the title (BrickLink working copies: "Order 1234 (buyer)").
+    /// Replaces the file name as the title (BrickLink working copies: "Order #1234 (buyer)").
     public internal(set) var customTitle: String?
 
     public var title: String { customTitle ?? fileURL.deletingPathExtension().lastPathComponent }

@@ -6,12 +6,7 @@ import Testing
 
 @Suite struct PurposeTests {
     private func lot(_ itemID: String, quantity: Int, have: Int = 0, lotID: UInt32 = 0) -> BrickLink.Lot {
-        var lot = BrickLink.Lot()
-        var incomplete = BrickLink.Incomplete()
-        incomplete.itemID = itemID
-        incomplete.itemTypeID = "P"
-        incomplete.colorID = 5
-        lot.incomplete = incomplete
+        var lot = BrickLink.Lot(reference: .unresolved(BrickLink.RawReference(itemTypeID: "P", itemID: itemID, colorID: 5)))
         lot.quantity = quantity
         lot.have = have
         lot.lotID = lotID

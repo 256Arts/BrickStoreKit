@@ -102,19 +102,22 @@ extension BrickLink.Cart {
         let items = (json["cart"] as? [String: Any])?["items"] as? [[String: Any]] ?? []
         var report = BrickLink.ParseReport()
         let lots = items.map { cartItem in
-            var inc = BrickLink.Incomplete()
-            inc.itemID = cartItem.string("itemNo")
+            var raw = BrickLink.RawReference()
+            raw.itemID = cartItem.string("itemNo")
             let seq = cartItem.int("itemSeq")
-            if seq != 0 { inc.itemID += "-\(seq)" }
-            inc.itemTypeID = cartItem.string("itemType").first.map { Character($0.uppercased()) }
-            inc.colorID = UInt32(clamping: cartItem.int("colorID"))
-            var lot = BrickLink.Lot()
-            lot.incomplete = inc
+            if seq != 0 { raw.itemID += "-\(seq)" }
+            raw.itemTypeID = cartItem.string("itemType").first.map { Character($0.uppercased()) }
+            raw.colorID = UInt32(clamping: cartItem.int("colorID"))
+            var lot = BrickLink.Lot(reference: .unresolved(raw))
             lot.condition = cartItem.string("invNew") == "New" ? .new : .used
             lot.quantity = cartItem.int("cartQty")
             lot.price = nativeAmount(cartItem.string("nativePrice"))
             lot.comments = cartItem.string("invDescription").trimmingCharacters(in: .whitespacesAndNewlines)
-            if let catalog { report.count(catalog.resolve(&lot)) }
+            if let catalog {
+                let resolution = catalog.resolution(of: raw)
+                lot.reference = resolution.reference(keeping: raw)
+                report.count(resolution.result)
+            }
             if lot.itemType?.hasSubConditions ?? (lot.itemTypeID == "S") {
                 switch cartItem.string("invComplete") {
                 case "Complete": lot.subCondition = .complete

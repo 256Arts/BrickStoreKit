@@ -42,7 +42,7 @@ final class BrickStoreDatabase {
     let relationshipMatches: [BrickLink.CatalogRelationshipMatch]
     /// BrickLink API credentials shipped with the database, keyed by id (`affiliate`).
     let apiKeys: [String: String]
-    let apiQuirks: Set<BrickLink.APIQuirk>
+    let apiQuirks: Set<APIQuirk>
 
     let file: MappedFile
     let itemRecords: ContiguousArray<ItemRecord>
@@ -83,7 +83,7 @@ final class BrickStoreDatabase {
         var items: ContiguousArray<ItemRecord>?
         var changelog: (UInt32, [BrickLink.ItemChangeLogEntry], [BrickLink.ColorChangeLogEntry])?
         var relationships: [BrickLink.Relationship]?, matches: [BrickLink.CatalogRelationshipMatch]?
-        var apiKeys: [String: String]?, quirks: Set<BrickLink.APIQuirk>?
+        var apiKeys: [String: String]?, quirks: Set<APIQuirk>?
 
         func count(_ max: Int) throws -> Int {
             let c = Int(try r.read(UInt32.self))
@@ -145,7 +145,7 @@ final class BrickStoreDatabase {
                 }
                 apiKeys = keys
             case (chunkID("QIRK"), 1):
-                quirks = Set(try (0 ..< count(100)).compactMap { _ in BrickLink.APIQuirk(rawValue: try r.read()) })
+                quirks = Set(try (0 ..< count(100)).compactMap { _ in APIQuirk(rawValue: try r.read()) })
             default:
                 break // unknown chunks are skipped, like BrickStore
             }
@@ -178,17 +178,46 @@ final class BrickStoreDatabase {
         self.relationships = relationships
         self.relationshipMatches = matches
         self.apiKeys = apiKeys
-        self.apiQuirks = quirks ?? Set(BrickLink.APIQuirk.allCases)
+        self.apiQuirks = quirks ?? Set(APIQuirk.allCases)
         file.advise(MADV_RANDOM)
     }
 
     // MARK: Conversion
 
+    /// BrickStore's API quirk numbers (`QIRK` chunk).
+    enum APIQuirk: UInt32, CaseIterable, Hashable, Sendable {
+        case orderQtyHasComma = 1
+        case orderXMLHasUnescapedFields
+        case inventoryCommentsAreDoubleEscaped
+        case inventoryRemarksAreDoubleEscaped
+        case passwordLimitedTo15Characters
+        case catalogDownloadEntitiesAreDoubleEscaped
+
+        /// The XML-related quirks as BrickKit catalog flags; the others don't concern BrickKit.
+        static func workarounds(_ quirks: Set<Self>) -> BrickLink.XMLWorkarounds {
+            var result: BrickLink.XMLWorkarounds = []
+            if quirks.contains(.orderQtyHasComma) { result.insert(.groupedOrderQuantities) }
+            if quirks.contains(.orderXMLHasUnescapedFields) { result.insert(.unescapedOrderText) }
+            if quirks.contains(.inventoryCommentsAreDoubleEscaped) { result.insert(.doubleEscapedComments) }
+            if quirks.contains(.inventoryRemarksAreDoubleEscaped) { result.insert(.doubleEscapedRemarks) }
+            return result
+        }
+    }
+
+    /// BrickStore's color type bits (solid, transparent, glitter, speckle, metallic, chrome, pearl, milky,
+    /// modulex, satin from bit 0) as BrickKit's `ColorType`.
+    static func colorType(_ flags: UInt32) -> BrickLink.ColorType {
+        let order: [BrickLink.ColorType] = [.solid, .transparent, .glitter, .speckle, .metallic, .chrome, .pearl, .milky, .modulex, .satin]
+        return order.indices.reduce(into: []) { type, bit in
+            if flags & 1 << bit != 0 { type.insert(order[bit]) }
+        }
+    }
+
     /// The same catalog as a BrickKit catalog file. Item, color and category order (and so every index) is kept.
     func catalogWriter() throws -> CatalogWriter {
         var writer = CatalogWriter(generationDate: generationDate)
         writer.latestChangelogID = latestChangelogID
-        writer.apiQuirks = apiQuirks
+        writer.xmlWorkarounds = APIQuirk.workarounds(apiQuirks)
         writer.colors = colors
         writer.ldrawExtraColors = ldrawExtraColors
         writer.categories = categories
@@ -306,7 +335,7 @@ final class BrickStoreDatabase {
         let ldrawColor = try r.color(), ldrawEdgeColor = try r.color(), luminance = try r.float()
         let pMin = try r.float(), pMax = try r.float(), pColor = try r.color()
         let pFraction = try r.float(), pVFraction = try r.float()
-        return .init(index: index, id: id, name: name, rgb: rgb, type: .init(rawValue: flags & 0x3ff), ldrawID: ldrawID,
+        return .init(index: index, id: id, name: name, rgb: rgb, type: Self.colorType(flags), ldrawID: ldrawID,
                      ldrawColor: ldrawColor, ldrawEdgeColor: ldrawEdgeColor, luminance: luminance,
                      particleMinSize: pMin, particleMaxSize: pMax, particleFraction: pFraction,
                      particleVFraction: pVFraction, particleColor: pColor,

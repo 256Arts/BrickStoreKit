@@ -60,7 +60,7 @@
    <Price>849.990</Price>
    <Condition>U</Condition>
    <SubCondition>I</SubCondition>
-   <Sale>-20</Sale>
+   <Sale>20</Sale>
    <LotID>42</LotID>
    <Stockroom>C</Stockroom>
    <DifferenceBaseValues Status="I" SubCondition="C" Sale="0"/>

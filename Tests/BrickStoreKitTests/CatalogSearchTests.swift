@@ -4,62 +4,13 @@ import Testing
 @testable import BrickInventoryTools
 @testable import BrickStoreKit
 
-@Suite struct CatalogSearchTermTests {
-    private func terms(_ text: String) -> [String] {
-        BrickLink.CatalogIndex.parseTerms(text).map { ($0.negated ? "-" : "") + String(decoding: $0.text, as: UTF8.self) }
-    }
-
-    @Test func parsesTermsLikeBrickStore() {
-        #expect(terms("Brick  2 x 4") == ["brick", "2", "x", "4"])
-        #expect(terms("brick -modified") == ["brick", "-modified"])
-        #expect(terms("\"2 x 4\" brick") == ["2 x 4", "brick"])
-        #expect(terms("-\"with stud\" plate") == ["-with stud", "plate"])
-        #expect(terms("\"unterminated phrase") == ["unterminated phrase"])
-        #expect(terms("- \" x") == ["-", "\"", "x"]) // single characters are literal
-        #expect(terms("Crème") == ["creme"])
-    }
-
-    @Test func naturalOrder() {
-        func less(_ a: String, _ b: String) -> Bool {
-            Array(a.utf8).withUnsafeBufferPointer { pa in
-                Array(b.utf8).withUnsafeBufferPointer { pb in
-                    naturalCompare((pa.baseAddress ?? UnsafePointer(bitPattern: 1)!, pa.count),
-                                   (pb.baseAddress ?? UnsafePointer(bitPattern: 1)!, pb.count)) < 0
-                }
-            }
-        }
-        #expect(less("2", "10"))
-        #expect(less("3001", "3001a"))
-        #expect(less("3001a", "3002"))
-        #expect(less("3001", "30010"))
-        #expect(less("sw0001", "sw0010"))
-        #expect(less("a", "b"))
-        #expect(!less("10", "2"))
-        #expect(!less("x", "x"))
-    }
-
-    @Test func colorsSortByHue() {
-        let red = BrickLink.RGBA(red: 255, green: 0, blue: 0, alpha: 255)
-        let blue = BrickLink.RGBA(red: 0, green: 0, blue: 255, alpha: 255)
-        func color(_ id: UInt32, _ name: String, _ rgb: BrickLink.RGBA?, popularity: Float = 0) -> BrickLink.Color {
-            .init(index: Int(id), id: id, name: name, rgb: rgb, type: .solid, ldrawID: 0, ldrawColor: nil, ldrawEdgeColor: nil,
-                  luminance: 0, particleMinSize: 0, particleMaxSize: 0, particleFraction: 0, particleVFraction: 0,
-                  particleColor: nil, popularity: popularity)
-        }
-        let colors = [color(1, "Blue", blue, popularity: 0.5), color(2, "Red", red), color(3, "Gray", .init(red: 9, green: 9, blue: 9, alpha: 255), popularity: 0.9)]
-        #expect(colors.sorted(by: .hue).map(\.name) == ["Gray", "Red", "Blue"])
-        #expect(colors.sorted(by: .name).map(\.name) == ["Blue", "Gray", "Red"])
-        #expect(colors.sorted(by: .popularity).map(\.name) == ["Gray", "Blue", "Red"])
-    }
-}
-
 @Suite struct RealCatalogSearchTests {
     static let index: Task<BrickLink.CatalogIndex, any Error> = Task {
         let (db, _) = try await Fixture.catalog.value
         let clock = ContinuousClock()
         var index: BrickLink.CatalogIndex?
         let elapsed = clock.measure { index = BrickLink.CatalogIndex(catalog: db) }
-        print("Built catalog index in \(elapsed): \(index!.text.count / 1024) KB text, \(index!.pccs.count) PCCs")
+        print("Built catalog index in \(elapsed)")
         return index!
     }
 
@@ -99,7 +50,7 @@ import Testing
                                           requiresInventory: true, order: .yearReleased))
         #expect(!sets.isEmpty && sets.allSatisfy(\.hasInventory))
         let years = sets.compactMap(\.yearReleased)
-        #expect(years == years.sorted(by: >))
+        #expect(years == years.sorted()) // oldest first
     }
 
     @Test func filtersByYearRange() async throws {
@@ -127,11 +78,12 @@ import Testing
 
     @Test func partColorCodesFindItemsInTheirColor() async throws {
         let index = try await Self.index.value
-        let (code, packed) = try #require(index.pccs.first)
+        let item = try #require(index.catalog.items.first { !$0.pccs.isEmpty })
+        let pcc = try #require(item.pccs.first)
+        let code = pcc.code
         let result = try #require(index.search(.init(text: String(code))))
-        let item = index.catalog.items[Int(packed >> 12)]
-        #expect(result.items.first == item)
-        #expect(result.pccColorIndexes[item.index] == Int(packed & 0xfff))
+        #expect(result.items.contains(item))
+        #expect(result.pccColorIndexes[item.index] == pcc.colorIndex)
         #expect(index.partColorCode(code)?.item == item)
     }
 
@@ -154,12 +106,11 @@ import Testing
         let red = try #require(db.color(id: 5))
         var inventory = BrickLink.Inventory(lots: [BrickLink.Lot(item: brick, color: red)])
         let ids = Set(inventory.lots.map(\.id))
-        try inventory.apply(.changeItem(plate, lots: ids))
+        try inventory.apply(.set(values: [.item(to: plate)], lots: ids))
         #expect(inventory.lots[0].item == plate && inventory.lots[0].color == red)
-        try inventory.apply(.changeItem(set, lots: ids))
+        try inventory.apply(.set(values: [.item(to: set)], lots: ids))
         #expect(inventory.lots[0].color?.id == 0)
-        try inventory.apply(.changeItem(brick, lots: ids))
+        try inventory.apply(.set(values: [.item(to: brick)], lots: ids))
         #expect(inventory.lots[0].color != nil && inventory.lots[0].color?.id != 0)
-        #expect(BrickLink.InventoryEdit.changeItem(brick, lots: ids).actionName == "Change Item")
     }
 }

@@ -32,7 +32,7 @@ extension InventoryDocument {
     /// otherwise missing guides are fetched first.
     public func suggestedPricesEdit(_ lots: Set<BrickLink.Lot.ID>, strategy: BrickLink.PricingStrategy,
                                     vatType: BrickLink.VatType = .excluded, cachedOnly: Bool,
-                                    priceGuides: BrickLink.PriceGuideCache, exchangeRates: ExchangeRates) async throws
+                                    priceGuides: BrickLink.PriceGuideCache, exchangeRates: ExchangeRateStore) async throws
         -> (edit: BrickLink.InventoryEdit, uncachedLots: Int) {
         let rate = try usdRate(exchangeRates)
         let keys = priceGuideKeys(lots, vatType: vatType)
@@ -43,7 +43,7 @@ extension InventoryDocument {
         let inventory = inventory
         let prices = await Self.suggestedPrices(inventory, lots: lots.subtracting(uncached), guides: guides, strategy: strategy,
                                                 vatType: vatType, rate: rate)
-        return (.applySuggestedPrices(lots.subtracting(uncached), prices: prices), uncached.count)
+        return (.assign(field: .price, values: BrickLink.LotNumbers(prices)), uncached.count)
     }
 
     @concurrent
@@ -94,24 +94,24 @@ extension InventoryDocument {
         return keys
     }
 
-    private func usdRate(_ exchangeRates: ExchangeRates) throws -> Double {
+    private func usdRate(_ exchangeRates: ExchangeRateStore) throws -> Double {
         let code = inventory.currencyCode
-        guard let rate = exchangeRates.rate(for: code) else { throw BrickLink.InventoryEditError.invalidExchangeRate(code) }
+        guard let rate = exchangeRates.rate(from: "USD", to: code) else { throw BrickLink.InventoryEditError.invalidExchangeRate(code) }
         return rate
     }
 
     /// Converts all prices into `currencyCode` with the current exchange rates (`changeCurrency`).
     @discardableResult
-    public func changeCurrency(to currencyCode: String, exchangeRates: ExchangeRates) throws -> BrickLink.InventoryEdit.Result {
+    public func changeCurrency(to currencyCode: String, exchangeRates: ExchangeRateStore) throws -> BrickLink.InventoryEdit.Result {
         try apply(changeCurrencyEdit(to: currencyCode, exchangeRates: exchangeRates))
     }
 
     /// The edit `changeCurrency(to:exchangeRates:)` applies, e.g. to preview it.
-    public func changeCurrencyEdit(to currencyCode: String, exchangeRates: ExchangeRates) throws -> BrickLink.InventoryEdit {
+    public func changeCurrencyEdit(to currencyCode: String, exchangeRates: ExchangeRateStore) throws -> BrickLink.InventoryEdit {
         // Legacy files hold USD prices whatever they say.
         let from = inventory.isLegacyCurrency ? "USD" : inventory.currencyCode
-        guard let rate = exchangeRates.crossRate(from: from, to: currencyCode) else {
-            throw BrickLink.InventoryEditError.invalidExchangeRate(exchangeRates.rate(for: from) == nil ? from : currencyCode)
+        guard let rate = exchangeRates.rate(from: from, to: currencyCode) else {
+            throw BrickLink.InventoryEditError.invalidExchangeRate(exchangeRates.rate(from: "USD", to: from) == nil ? from : currencyCode)
         }
         return .changeCurrency(to: currencyCode, rate: rate)
     }

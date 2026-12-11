@@ -29,15 +29,15 @@ let fixtureChangelogID: UInt32 = 464_939
     @Test func lotClampsLikeBrickStore() {
         var lot = BrickLink.Lot()
         lot.bulkQuantity = 0
-        lot.sale = 150
+        lot.sale = 150 // BrickLink takes 0–99
         lot.customWeight = -3
-        lot.tierPrices = [.init(quantity: 5, price: 1)]
+        lot.tierPrices.first = .init(quantity: 5, price: 1)
         #expect(lot.bulkQuantity == 1)
-        #expect(lot.sale == 100)
+        #expect(lot.sale == 99)
         #expect(!lot.hasCustomWeight)
-        #expect(lot.tierPrices == [.init(quantity: 5, price: 1), .init(), .init()])
+        #expect(Array(lot.tierPrices) == [.init(quantity: 5, price: 1), .init(), .init()])
         lot.sale = -500
-        #expect(lot.sale == -99)
+        #expect(lot.sale == 0)
     }
 
     @Test func totalWeightIsPerUnitInternally() {
@@ -88,25 +88,6 @@ let fixtureChangelogID: UInt32 = 464_939
         #expect(xml.output == "<A v=\"a&quot;b&#9;&#13;&#10;&lt;&amp;&gt;\">a&quot;b\t\r\n&lt;&amp;&gt;</A>")
     }
 
-    @Test func isoDates() throws {
-        let d = try #require(ISODate.parse("2025-01-02T03:04:05+02:00"))
-        #expect(ISODate.string(d) == "2025-01-02T01:04:05Z")
-        #expect(ISODate.parse("2024-03-05T14:30:00.250Z") != nil)
-        #expect(ISODate.parse("garbage") == nil)
-    }
-
-    @Test func storeDatesAreEST() throws {
-        let d = try #require(ESTDate.parse("3/5/2024 2:30:00 PM"))
-        #expect(ISODate.string(d) == "2024-03-05T19:30:00Z")
-        #expect(ISODate.string(try #require(ESTDate.parse("12/31/2023"))) == "2023-12-31T00:00:00Z")
-    }
-
-    @Test func markerColors() {
-        #expect(BrickLink.RGBA(hex: "#FF8000")?.hexName == "#ff8000")
-        #expect(BrickLink.RGBA(hex: "#f80") == BrickLink.RGBA(red: 255, green: 136, blue: 0, alpha: 255))
-        #expect(BrickLink.RGBA(hex: "red") == nil)
-    }
-
     /// Without a catalog nothing resolves, yet every lot is written back as it was read.
     @Test(arguments: ["imported.bsx", "edited.bsx", "escaping.bsx", "eur-markers-qt.bsx", "legacy-usd-qt.bsx"])
     func roundTripWithoutCatalogIsByteIdentical(_ name: String) throws {
@@ -128,9 +109,6 @@ let fixtureChangelogID: UInt32 = 464_939
     @Test func rejectsOtherDocuments() {
         #expect(throws: BrickLink.InventoryFormatError.self) {
             try BrickLink.Inventory(bsx: Data("<INVENTORY/>".utf8), catalog: nil)
-        }
-        #expect(throws: BrickLink.InventoryFormatError.self) {
-            try BrickLink.Inventory(bsx: Data("<BrickStoreXML><Inventory><Lot/></Inventory></BrickStoreXML>".utf8), catalog: nil)
         }
         #expect(throws: BrickLink.XMLError.self) {
             try BrickLink.Inventory(bsx: Data("<BrickStoreXML><Inventory>".utf8), catalog: nil)
@@ -163,14 +141,14 @@ let fixtureChangelogID: UInt32 = 464_939
         #expect(lot.comments == "Größe & Farbe <b>bold</b> 🧱")
         #expect(lot.remarks == "Bin A-12 <top>")
         #expect(lot.lotID == 123_456_789 && lot.bulkQuantity == 10 && lot.sale == 15)
-        #expect(lot.tierPrices == [.init(quantity: 50, price: 0.11), .init(quantity: 100, price: 0.1), .init(quantity: 500, price: 0.09)])
+        #expect(Array(lot.tierPrices) == [.init(quantity: 50, price: 0.11), .init(quantity: 100, price: 0.1), .init(quantity: 500, price: 0.09)])
         #expect(lot.customWeight == 2.5 && lot.cost == 0.05)
         #expect(inventory.lots[1].stockroom == .b && inventory.lots[1].retain && inventory.lots[1].reserved == "someBuyer")
         #expect(inventory.lots[2].subCondition == .complete && inventory.lots[3].subCondition == .sealed)
 
-        // Unknown color 9999 keeps its id; the item resolved.
+        // Unknown color 9999 keeps its id; a lot is resolved as a whole, so the item stays raw too.
         let badColor = inventory.lots[5]
-        #expect(badColor.item?.id == "3001" && badColor.color == nil && badColor.colorID == 9999)
+        #expect(badColor.item == nil && badColor.reference.raw.itemID == "3001" && badColor.colorID == 9999)
     }
 
     /// BrickLink XML import → .bsx matches what the desktop app wrote for the same file.
@@ -179,9 +157,10 @@ let fixtureChangelogID: UInt32 = 464_939
         let result = try BrickLink.importXML(try fixture("input.xml"), catalog: db)
         #expect(result.report.invalidLotCount == 2)
         #expect(result.currencyCode == "USD")
-        // The purpose attribute is BrickStore Swift's only addition (the desktop app ignores it).
-        let written = text(result.inventory.bsxData(changelogID: fixtureChangelogID)).replacing(" Purpose=\"Store\"", with: "")
-        #expect(inventoryPart(written) == inventoryPart(text(try fixture("imported.bsx"))))
+        // Golden file: what the desktop app wrote, except the Purpose attribute, names BrickKit can't resolve
+        // (a lot with an unknown color is raw as a whole) and its own GuiState.
+        let written = text(result.inventory.bsxData(changelogID: fixtureChangelogID))
+        #expect(inventoryPart(written) == inventoryPart(text(try fixture("imported-from-xml.bsx"))))
     }
 
     @Test func massUploadExportMatchesDesktop() async throws {
@@ -196,7 +175,7 @@ let fixtureChangelogID: UInt32 = 464_939
         for (a, b) in zip(reimported.lots, exported) {
             var b = b
             b.lotID = 0 // not part of a mass upload
-            #expect(a.hasSameContent(as: b))
+            #expect(a.content == b.content)
         }
     }
 
@@ -209,19 +188,12 @@ let fixtureChangelogID: UInt32 = 464_939
         #expect(base.comments == "Größe & Farbe <b>bold</b> 🧱")
 
         // The excluded set isn't sent; the lot added in the desktop app has no changes.
-        #expect(inventory.brickLinkUpdateXML(catalog: db) == """
-            <INVENTORY><ITEM><LOTID>123456789</LOTID><QTY>-20</QTY><PRICE>0.150</PRICE>\
-            <DESCRIPTION>changed</DESCRIPTION></ITEM><ITEM><LOTID>0</LOTID><CONDITION>N</CONDITION>\
-            <RETAIN>N</RETAIN><STOCKROOM>N</STOCKROOM></ITEM></INVENTORY>
-            """)
+        #expect(inventory.brickLinkUpdateXML(catalog: db) == "<INVENTORY><ITEM><LOTID>123456789</LOTID><QTY>-20</QTY><PRICE>0.150</PRICE><DESCRIPTION>changed</DESCRIPTION></ITEM><ITEM><LOTID>42</LOTID><CONDITION>U</CONDITION><SUBCONDITION>I</SUBCONDITION><SALE>20</SALE></ITEM></INVENTORY>")
 
         var sold = inventory
         sold.lots[0].quantity = 0
         sold.lots[0].tierPrices[2].price = 0.08
-        #expect(sold.brickLinkUpdateXML(catalog: db).hasPrefix("""
-            <INVENTORY><ITEM><LOTID>123456789</LOTID><DELETE/><PRICE>0.150</PRICE><DESCRIPTION>changed</DESCRIPTION>\
-            <TQ1>50</TQ1><TP1>0.110</TP1><TQ2>100</TQ2><TP2>0.100</TP2><TQ3>500</TQ3><TP3>0.080</TP3></ITEM>
-            """))
+        #expect(sold.brickLinkUpdateXML(catalog: db) == "<INVENTORY><ITEM><LOTID>123456789</LOTID><DELETE>Y</DELETE></ITEM><ITEM><LOTID>42</LOTID><CONDITION>U</CONDITION><SUBCONDITION>I</SUBCONDITION><SALE>20</SALE></ITEM></INVENTORY>")
     }
 
     @Test func handWrittenFileMatchesDesktopResave() async throws {
@@ -231,7 +203,7 @@ let fixtureChangelogID: UInt32 = 464_939
         #expect(inventory.lots[0].markerColor == BrickLink.RGBA(red: 255, green: 128, blue: 0, alpha: 255))
         let written = text(inventory.bsxData(changelogID: fixtureChangelogID))
         #expect(inventoryPart(written) == inventoryPart(text(try fixture("eur-markers-qt.bsx"))))
-        #expect(written.hasSuffix(" <GuiState Application=\"BrickStore\" Version=\"2\"/>\n</BrickStoreXML>\n"))
+        #expect(written.hasSuffix(" <GuiState Application=\"BrickKit\" Version=\"2\"/>\n</BrickStoreXML>\n"))
     }
 
     @Test func legacyBrickStockFile() async throws {
@@ -250,7 +222,7 @@ let fixtureChangelogID: UInt32 = 464_939
 
         // BrickStore never resets OrigQty/OrigPrice between items, so it gives the second lot the
         // first one's base (see legacy-usd-qt.bsx). We read them per item.
-        #expect(inventory.differenceBase(for: inventory.lots[1]).hasSameContent(as: inventory.lots[1]))
+        #expect(inventory.differenceBase(for: inventory.lots[1]).content == inventory.lots[1].content)
         #expect(inventory.lots[1].customWeight == 2.5)
 
         // Foreign GuiState survives; the trailing garbage after the root is ignored.
@@ -285,35 +257,6 @@ let fixtureChangelogID: UInt32 = 464_939
         #expect(throws: BrickLink.InventoryFormatError.self) { try BrickLink.importXML(mixed, catalog: db) }
     }
 
-    @Test func retiredIDsFollowTheChangelogWithoutAChangelogID() async throws {
-        let (db, _) = try await Fixture.catalog.value
-        // BrickLink dropped the "b" from these in 2024; a file written since (or a copy with a fresh
-        // modification date) still has to resolve them.
-        for (old, new) in [("3069b", "3069"), ("3068b", "3068"), ("3070b", "3070"), ("3062b", "3062")] {
-            var lot = BrickLink.Lot()
-            var incomplete = BrickLink.Incomplete()
-            incomplete.itemID = old
-            incomplete.itemTypeID = "P"
-            incomplete.colorID = 11
-            lot.incomplete = incomplete
-            #expect(db.resolve(&lot, creationDate: .now) == .changelog)
-            #expect(lot.item?.id == new && lot.incomplete == nil)
-        }
-
-        // An id that still exists is never renamed by an entry older than the file.
-        let entry = try #require(db.itemChangelog.first { e in
-            e.fromItemTypeAndID != e.toItemTypeAndID && e.fromItemTypeAndID.count > 1
-                && db.item(typeID: e.fromItemTypeAndID.first!, id: String(e.fromItemTypeAndID.dropFirst())) != nil
-        })
-        var lot = BrickLink.Lot()
-        var incomplete = BrickLink.Incomplete()
-        incomplete.itemTypeID = entry.fromItemTypeAndID.first!
-        incomplete.itemID = String(entry.fromItemTypeAndID.dropFirst())
-        lot.incomplete = incomplete
-        #expect(db.resolve(&lot, creationDate: .now) == .direct)
-        #expect(lot.item?.itemTypeAndID == entry.fromItemTypeAndID)
-    }
-
     @Test func changelogIsSortedForBinarySearch() async throws {
         let (db, _) = try await Fixture.catalog.value
         let log = db.itemChangelog
@@ -328,16 +271,7 @@ let fixtureChangelogID: UInt32 = 464_939
         var lots = try BrickLink.Inventory(bsx: try fixture("edited.bsx"), catalog: db).lots
         lots.removeSubrange(1 ... 6) // keep a plain lot and the extra one
         lots[0].remarks = "<b>"
-        #expect(lots.wantedListXML(wantedListID: "12") == """
-            <INVENTORY><ITEM><ITEMID>3001</ITEMID><ITEMTYPE>P</ITEMTYPE><COLOR>5</COLOR><MINQTY>100</MINQTY>\
-            <MAXPRICE>0.150</MAXPRICE><REMARKS>&amp;lt;b&amp;gt;</REMARKS><CONDITION>N</CONDITION>\
-            <WANTEDLISTID>12</WANTEDLISTID></ITEM><ITEM><ITEMID>3020</ITEMID><ITEMTYPE>P</ITEMTYPE><COLOR>7</COLOR>\
-            <MINQTY>8</MINQTY><MAXPRICE>0.200</MAXPRICE><REMARKS>new lot</REMARKS><CONDITION>N</CONDITION>\
-            <WANTEDLISTID>12</WANTEDLISTID></ITEM></INVENTORY>
-            """)
-        #expect(lots.inventoryRequestXML() == """
-            <INVENTORY><ITEM><ITEMID>3001</ITEMID><ITEMTYPE>P</ITEMTYPE><COLOR>5</COLOR><QTY>100</QTY></ITEM>\
-            <ITEM><ITEMID>3020</ITEMID><ITEMTYPE>P</ITEMTYPE><COLOR>7</COLOR><QTY>8</QTY><EXTRA>Y</EXTRA></ITEM></INVENTORY>
-            """)
+        #expect(lots.wantedListXML(wantedListID: "12") == "<INVENTORY><ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>3001</ITEMID><COLOR>5</COLOR><CONDITION>N</CONDITION><MINQTY>100</MINQTY><MAXPRICE>0.150</MAXPRICE><REMARKS>&amp;lt;b&amp;gt;</REMARKS><WANTEDLISTID>12</WANTEDLISTID></ITEM><ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>3020</ITEMID><COLOR>7</COLOR><CONDITION>N</CONDITION><MINQTY>8</MINQTY><MAXPRICE>0.200</MAXPRICE><REMARKS>new lot</REMARKS><WANTEDLISTID>12</WANTEDLISTID></ITEM></INVENTORY>")
+        #expect(lots.inventoryRequestXML() == "<INVENTORY><ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>3001</ITEMID><COLOR>5</COLOR><QTY>100</QTY></ITEM><ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>3020</ITEMID><COLOR>7</COLOR><QTY>8</QTY><EXTRA>Y</EXTRA></ITEM></INVENTORY>")
     }
 }

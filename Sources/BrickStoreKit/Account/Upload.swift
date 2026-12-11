@@ -103,7 +103,7 @@ extension BrickLink.Inventory {
 
     /// A mass upload of the lots added since the difference base (new store lots next to an update).
     public func addedLotsUpload(catalog: BrickLink.Catalog?) -> BrickLink.Upload {
-        let added = addedLots.filter { $0.incomplete == nil && $0.status != .exclude }
+        let added = addedLots.filter { $0.reference.isResolved && $0.status != .exclude }
         return BrickLink.Upload(items: added.brickLinkXMLItems(catalog: catalog), page: BrickLink.WebPage.inventoryUpload)
     }
 
@@ -115,7 +115,7 @@ extension BrickLink.Inventory {
     /// The lots `brickLinkUpdateXML` sends, broken down by changed field.
     var updateChanges: BrickLink.Upload.Changes {
         var changes = BrickLink.Upload.Changes()
-        for lot in lots where lot.incomplete == nil && lot.status != .exclude {
+        for lot in lots where lot.reference.isResolved && lot.status != .exclude {
             guard let base = differenceBase[lot.id], isChanged(lot) else { continue }
             changes.lots += 1
             let quantity = lot.quantity != base.quantity
@@ -136,7 +136,7 @@ extension BrickLink.Inventory {
     }
 
     var updateWarnings: [BrickLink.Upload.Warning] {
-        let candidates = lots.filter { $0.incomplete == nil && $0.status != .exclude }
+        let candidates = lots.filter { $0.reference.isResolved && $0.status != .exclude }
         var warnings: [BrickLink.Upload.Warning] = []
         if !candidates.contains(where: isChanged), removedStoreLots.isEmpty { warnings.append(.noDifferences) }
         if candidates.contains(where: { $0.lotID == 0 }) { warnings.append(.lotsWithoutLotID) }

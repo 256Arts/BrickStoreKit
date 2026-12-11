@@ -164,7 +164,7 @@ public struct PriceGuideResult: Hashable, Sendable, Codable {
         self.color = item.itemType?.hasColors == true ? color.name : nil
         currency = "USD"
         lastUpdated = pg.lastUpdated
-        lastSixMonths = Period(new: Stats(pg[.pastSix, .new]), used: Stats(pg[.pastSix, .used]))
+        lastSixMonths = Period(new: Stats(pg[.recentSales, .new]), used: Stats(pg[.recentSales, .used]))
         current = Period(new: Stats(pg[.current, .new]), used: Stats(pg[.current, .used]))
         priceGuide = pg
     }
@@ -344,7 +344,8 @@ extension WorkspaceActions {
             for key in keys {
                 group.addTask {
                     do {
-                        return .fetched(key, .success(try await cache.priceGuide(for: key, forceUpdate: forceUpdate, highPriority: true)))
+                        guard let pg = try await cache.priceGuide(for: key, forceUpdate: forceUpdate, urgent: true) else { throw CancellationError() }
+                        return .fetched(key, .success(pg))
                     } catch is CancellationError {
                         return .cancelled
                     } catch {

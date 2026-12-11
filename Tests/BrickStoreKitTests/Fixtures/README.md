@@ -30,3 +30,7 @@ Real-data facts: `filledPct` is already 0...1, `totalLeft` can be -1, wanted-lis
 `CONDITION` is `X` for "any", the cart var is `GlobalCartInfo`, the session JSON has only `sessionToken`, and "no orders" is
 a 302 to a *relative* `orderExcel.asp?error=EOF&…`. To re-record:
 `BRICKLINK_ACCESS_TOKEN=… BRICKLINK_RECORD_DIR=~/Library/Caches/agent-scratch/BrickStoreKit/rec swift test --filter LiveAccountTests`.
+
+`imported-export.xml` and `imported-from-xml.bsx` are golden files of BrickKit's own writers (element order, `Purpose`,
+`GuiState`, a lot with an unknown color is raw as a whole), no longer the desktop app's bytes. `edited.bsx` has its sale
+changed from -20 to 20: BrickLink doesn't allow negative sales.

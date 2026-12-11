@@ -172,7 +172,7 @@ final class TemporaryFolder {
         // The workspace's own load waits for a catalog that never loads here.
         await document.load(catalog: nil)
         var lot = BrickLink.Lot()
-        lot.incomplete = incomplete("3001")
+        lot.reference = unresolved("3001")
         lot.quantity = 3
         document.modify("Add") { $0.lots = [lot] }
 
@@ -187,19 +187,19 @@ final class TemporaryFolder {
 
 @Suite struct ImportFormatTests {
     @Test func formatsFromExtensionsAndText() {
-        #expect(BrickLink.ImportFormat(url: URL(filePath: "/a/Order.bsx")) == .bsx)
-        #expect(BrickLink.ImportFormat(url: URL(filePath: "/a/Upload.xml")) == .brickLinkXML)
-        #expect(BrickLink.ImportFormat(url: URL(filePath: "/a/Parts.csv")) == .delimitedText)
-        #expect(BrickLink.ImportFormat(url: URL(filePath: "/a/Parts.tsv")) == .delimitedText)
-        #expect(BrickLink.ImportFormat(url: URL(filePath: "/a/Photo.png")) == nil)
-        #expect(BrickLink.ImportFormat(text: "  <INVENTORY><ITEM/></INVENTORY>") == .brickLinkXML)
-        #expect(BrickLink.ImportFormat(text: "<?xml version=\"1.0\"?><BrickStoreXML>") == .bsx)
-        #expect(BrickLink.ImportFormat(text: "Part\tColor\tQty\n3001\t5\t2") == .delimitedText)
+        #expect(BrickLink.InventoryFileFormat(url: URL(filePath: "/a/Order.bsx")) == .bsx)
+        #expect(BrickLink.InventoryFileFormat(url: URL(filePath: "/a/Upload.xml")) == .brickLinkXML)
+        #expect(BrickLink.InventoryFileFormat(url: URL(filePath: "/a/Parts.csv")) == .delimitedText)
+        #expect(BrickLink.InventoryFileFormat(url: URL(filePath: "/a/Parts.tsv")) == .delimitedText)
+        #expect(BrickLink.InventoryFileFormat(url: URL(filePath: "/a/Photo.png")) == nil)
+        #expect(BrickLink.InventoryFileFormat(text: "  <INVENTORY><ITEM/></INVENTORY>") == .brickLinkXML)
+        #expect(BrickLink.InventoryFileFormat(text: "<?xml version=\"1.0\"?><BrickStoreXML>") == .bsx)
+        #expect(BrickLink.InventoryFileFormat(text: "Part\tColor\tQty\n3001\t5\t2") == .delimitedText)
     }
 
     @Test func csvExportOpensAgain() throws {
         var lot = BrickLink.Lot()
-        lot.incomplete = incomplete("3001", color: 5)
+        lot.reference = unresolved("3001", color: 5)
         lot.quantity = 12
         lot.price = 0.125
         lot.condition = .used
@@ -217,10 +217,6 @@ final class TemporaryFolder {
     }
 }
 
-private func incomplete(_ itemID: String, color: UInt32 = 0) -> BrickLink.Incomplete {
-    var incomplete = BrickLink.Incomplete()
-    incomplete.itemID = itemID
-    incomplete.itemTypeID = "P"
-    incomplete.colorID = color
-    return incomplete
+private func unresolved(_ itemID: String, color: UInt32 = 0) -> BrickLink.Reference {
+    .unresolved(BrickLink.RawReference(itemTypeID: "P", itemID: itemID, colorID: color))
 }

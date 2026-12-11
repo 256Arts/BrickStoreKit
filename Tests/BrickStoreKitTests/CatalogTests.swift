@@ -72,7 +72,7 @@ enum Fixture {
             \(db.relationships.count) relationships / \(db.relationshipMatches.count) matches, \
             \(db.itemTypes.count) types, \(db.categories.count) categories, \(db.colors.count) colors, \
             \(db.ldrawExtraColors.count) LDraw colors, \(db.items.count) items, \(apiKeys.count) API keys, \
-            quirks \(db.apiQuirks.map(\.rawValue).sorted())
+            XML workarounds 0x\(String(db.xmlWorkarounds.rawValue, radix: 16))
             """)
 
         #expect(db.generationDate > Date(timeIntervalSince1970: 1_700_000_000))
@@ -216,7 +216,7 @@ enum Fixture {
         #expect(catalog.categories == database.categories)
         #expect(catalog.itemTypes == database.itemTypes)
         #expect(catalog.latestChangelogID == database.latestChangelogID)
-        #expect(catalog.apiQuirks == database.apiQuirks)
+        #expect(catalog.xmlWorkarounds == BrickStoreDatabase.APIQuirk.workarounds(database.apiQuirks))
         for index in stride(from: 0, to: database.itemRecords.count, by: 101) {
             let expected = try database.item(at: index), item = catalog.items[index]
             #expect(item.id == expected.id && item.name == expected.name)

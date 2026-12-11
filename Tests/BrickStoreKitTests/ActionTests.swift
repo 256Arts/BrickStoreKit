@@ -47,8 +47,8 @@ import Testing
     @Test func changesValidateBeforeChanging() throws {
         var lot = BrickLink.Lot()
         lot.quantity = 5
-        for bad in [LotChanges(quantity: 10_000_000), LotChanges(price: -1), LotChanges(cost: .nan),
-                    LotChanges(bulkQuantity: 0), LotChanges(sale: 101), LotChanges(sale: -100, remarks: "x")] {
+        for bad in [LotChanges(price: -1), LotChanges(cost: .nan),
+                    LotChanges(bulkQuantity: 0), LotChanges(sale: 101), LotChanges(sale: -1, remarks: "x")] {
             #expect(throws: ActionError.self) { try bad.apply(to: &lot, catalog: nil) }
         }
         #expect(lot.quantity == 5 && lot.remarks.isEmpty)

@@ -16,9 +16,7 @@ import Testing
     /// A resolved lot (catalog item and color), priced and stocked: nothing to fix.
     private func lot(quantity: Int = 5, price: Double = 1, status: BrickLink.Status = .include) async throws -> BrickLink.Lot {
         let (item, color) = try await Self.catalog.value
-        var lot = BrickLink.Lot()
-        lot.item = item
-        lot.color = color
+        var lot = BrickLink.Lot(item: item, color: color)
         lot.quantity = quantity
         lot.price = price
         lot.status = status
@@ -35,13 +33,12 @@ import Testing
     }
 
     @Test func notInCatalog() async throws {
-        var unresolved = BrickLink.Lot()
-        unresolved.incomplete = BrickLink.Incomplete()
+        var unresolved = BrickLink.Lot(reference: .unresolved(BrickLink.RawReference(itemTypeID: "P", itemID: "nonexistent")))
         unresolved.quantity = 1
         unresolved.price = 1
         #expect(attention(unresolved).contains(.notInCatalog))
         var noColor = try await lot()
-        noColor.color = nil
+        noColor.reference = .unresolved(noColor.reference.raw)
         #expect(attention(noColor) == .notInCatalog)
     }
 
