@@ -13,6 +13,19 @@ extension InventoryDocument {
         return result
     }
 
+    /// An edit that runs `transform` on each of `ids` (an edited copy of each lot replaces it), named `actionName`.
+    /// For one-off changes the shared `InventoryEdit` cases don't cover; nothing is edited until it's applied.
+    public func updateEdit(_ ids: Set<BrickLink.Lot.ID>, actionName: String,
+                           _ transform: (inout BrickLink.Lot) -> Void) -> BrickLink.InventoryEdit {
+        var edited: [BrickLink.Lot] = []
+        for var lot in inventory.lots where ids.contains(lot.id) {
+            let before = lot
+            transform(&lot)
+            if lot != before { edited.append(lot) }
+        }
+        return .group(edits: [.replace(lots: edited)], name: actionName)
+    }
+
     /// Dry-runs `edit` on a snapshot of the inventory, off the main actor (see `InventoryEdit.preview(on:scope:)`).
     public func preview(_ edit: BrickLink.InventoryEdit, scope: Set<BrickLink.Lot.ID>? = nil) async throws
         -> BrickLink.InventoryEdit.Preview {
