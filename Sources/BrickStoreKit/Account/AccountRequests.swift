@@ -1,15 +1,5 @@
 import Foundation
 
-extension BrickLink {
-    /// Which orders to download (`Orders::startUpdate`).
-    public enum OrderQuery: Hashable, Sendable {
-        /// Orders placed on these days (inclusive, BrickLink's calendar).
-        case dates(from: Day, to: Day)
-        case lastDays(Int)
-        case id(String)
-    }
-}
-
 extension BrickLink.AccountClient {
     private static let site = URL(string: "https://www.bricklink.com")!
     private static func page(_ path: String) -> URL { site.appending(path: path) }

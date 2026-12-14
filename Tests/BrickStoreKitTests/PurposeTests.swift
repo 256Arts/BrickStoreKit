@@ -93,7 +93,7 @@ import Testing
         let catalog = CatalogStore(source: BrickStoreCatalogSource(remote: URL(string: "https://invalid.invalid/db")!), directory: folder.url.appending(path: "DB"))
         let workspace = Workspace(catalog: catalog, library: library,
                                   recents: RecentFiles(defaults: UserDefaults(suiteName: "BrickStoreKitTests-\(UUID().uuidString)")!),
-                                  account: BrickLinkAccount(credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil),
+                                  account: BrickLinkAccount(service: BrickLink.AccountClient(), credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil),
                                   brickLinkFolderURL: folder.url.appending(path: "BrickLink"))
 
         let id = try await workspace.newInventory(named: "Untitled")

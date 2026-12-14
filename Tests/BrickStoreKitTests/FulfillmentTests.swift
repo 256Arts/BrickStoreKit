@@ -61,7 +61,7 @@ import Testing
         let account = workspace.account
         // Downloads wait for the catalog to load (here: to fail, it can't be downloaded).
         workspace.catalog.start()
-        try await account.signIn(accessToken: BrickLink.AccountClient.demoAccessToken)
+        try await account.signIn(["accessToken": BrickLink.AccountClient.demoAccessToken])
 
         // Nothing cached yet: the first download announces nothing.
         #expect(try await account.updateOrdersReportingNew(lastDays: 60).isEmpty)

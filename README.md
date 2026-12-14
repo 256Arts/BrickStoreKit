@@ -1,15 +1,15 @@
 # BrickStoreKit
 
-The non-UI core of [BrickStock](https://github.com/256Arts/BrickStock), a BrickLink inventory manager
-for iPhone, iPad and Mac.
+The GPL-3 backends of BrickStock, the GPL build of [Brick Hub](https://github.com/256Arts/Brick-Hub), a BrickLink
+inventory manager for iPhone, iPad and Mac.
 
-A Swift rewrite of the core of [BrickStore](https://github.com/rgriebl/brickstore) by Robert Griebl, on top of
-BrickKit (catalog, inventories, caches; re-exported):
+A Swift rewrite of parts of [BrickStore](https://github.com/rgriebl/brickstore) by Robert Griebl, plugged into
+BrickKit's `BrickWorkspace` (re-exported):
 
 - **Catalog**: BrickStore's prebuilt BrickLink catalog database, converted to BrickKit's catalog
-- **BrickLink account**: store inventory, orders, carts and wanted lists, with three-way store sync
+- **BrickLink account**: an `AccountService` signed in with a BrickStore access token: store inventory, orders, carts and
+  wanted lists
 - **Price guides** from BrickLink's affiliate API
-- **Actions** shared by App Intents and a local MCP server (macOS), mirroring BrickStore's MCP tools
 
 Swift 6, iOS/macOS 27. Run `swift test`; tests that hit BrickLink are opt-in (see [AGENTS.md](AGENTS.md)).
 

@@ -11,8 +11,8 @@ let package = Package(
     ],
     products: [
         // BrickStock's GPL layer over BrickKit: the BrickStore catalog database (converted to BrickKit's catalog),
-        // the BrickStore-token account access and affiliate price guides, documents/workspace, and the shared action
-        // layer behind App Intents and the Mac MCP server. Re-exports BrickCore and BrickInventoryTools.
+        // the BrickStore-token account service and affiliate price guides, and the shared action layer behind App Intents
+        // and the Mac MCP server. Re-exports BrickWorkspace (with BrickCore and BrickInventoryTools).
         .library(name: "BrickStoreKit", targets: ["BrickStoreKit"]),
     ],
     dependencies: [
@@ -22,6 +22,7 @@ let package = Package(
         .target(name: "BrickStoreKit", dependencies: [
             .product(name: "BrickCore", package: "BrickKit"),
             .product(name: "BrickInventoryTools", package: "BrickKit"),
+            .product(name: "BrickWorkspace", package: "BrickKit"),
         ]),
         .testTarget(
             name: "BrickStoreKitTests",

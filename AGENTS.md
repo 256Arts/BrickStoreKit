@@ -1,8 +1,11 @@
 # BrickStoreKit
 
-Non-UI core for BrickStock (`../BrickStock`). Swift package, iOS/macOS 27, Swift 6. GPL-3: the BrickStore-specific layer
-over MIT **BrickKit** (`../BrickKit`: catalog, inventories, price guide/picture caches — re-exported here). Generic code
-goes in BrickKit (no GPL code there; see its AGENTS.md); only BrickStore-derived or BrickStore-specific code stays here.
+BrickStock's GPL-3 backends (`../BrickStock` repo, the `BrickStock` target of Brick Hub). Swift package, iOS/macOS 27, Swift 6.
+Over MIT **BrickKit** (`../BrickKit`): the app layer (`Workspace`, documents, account, actions, App Intents, MCP) is BrickKit's
+`BrickWorkspace` (re-exported here). Only BrickStore-derived or BrickStore-specific code stays here: its catalog database, the
+affiliate price guide key, the BrickStore-token `AccountService` (incl. carts/wanted lists, demo account), and their parsers.
+Never move code from here to BrickKit (see its AGENTS.md provenance rules). Entry points: `Workspace.brickStore(...)`,
+`BrickLinkAccount.brickStore(demo:)` (`Account/AccountService.swift`).
 Verify: `swift test`, and `xcodebuild -scheme BrickStoreKit -destination generic/platform=iOS build`. Tests reach BrickKit
 internals with `@testable import BrickCore`/`BrickInventoryTools`.
 This repo is public: no secrets, unscrubbed account data or personal paths in commits.
@@ -14,14 +17,13 @@ A rewrite of the Qt app [rgriebl/brickstore](https://github.com/rgriebl/bricksto
 - Catalog DB: `src/bricklink/database.cpp` (BSDB chunks, LZMA-alone — use Apple's Compression, not lzmadec)
 - `.bsx`: `BrickStoreXML.rnc`, `src/bricklink/io.cpp`, `src/common/documentio.cpp`
 - Account/web: `src/bricklink/{core,store,order,cart,wantedlist,priceguide,picture}.cpp`
-- MCP tools to mirror: `src/common/mcpapi.cpp`, `src/bricklink/mcpapi.cpp`
 
 ## Catalog (`Sources/BrickStoreKit/Catalog`)
 
 - `BrickStoreCatalogSource` (a BrickKit `CatalogSource`) downloads `database-v12.lzma`, checks it, converts it with
   `BrickStoreDatabase` into BrickKit's catalog file (`catalog-v2.bkct`, same item/color order so indexes match) and saves
   its API keys to `brickstore-api-keys.plist`; the app only ever opens the converted `BrickLink.Catalog`. Conversion ~0.4 s
-  release. `Workspace.defaultCatalogStore()` keeps it in `Application Support/BrickStoreKit` (old `database-v12*` files
+  release. `Workspace.brickStoreCatalogStore()` keeps it in `Application Support/BrickStoreKit` (old `database-v12*` files
   there are deleted after a successful update).
 - `database-v12.lzma` = 64-byte SHA-512 of the *decompressed* DB + an **LZMA-alone** stream (not xz);
   Apple's `.lzma` decoder accepts it. Upstream's `HashHeaderCheckFilter` hashes the compressed bytes and
@@ -40,64 +42,20 @@ A rewrite of the Qt app [rgriebl/brickstore](https://github.com/rgriebl/bricksto
   desktop app (see its README). Upstream `textimport.cpp` is the catalog DB builder, not a user import — not ported.
 - `BRICKSTORE_LIVE_TESTS=1 swift test --filter LiveTests` hits BrickLink for real.
 
-## Documents (`Sources/BrickStoreKit/Documents`)
-
-- `Workspace` (shared by all windows, and later the action layer/MCP) owns the `CatalogStore`, `Library`, `RecentFiles` and one
-  `InventoryDocument` per open `InventoryID` (`.library(fileName)` / `.recent(bookmark UUID)`).
-- `InventoryDocument` owns its `UndoManager`. Edit through `modify(_:_:)` (snapshot undo, cheap since lots are values),
-  and it autosaves after 2 s. All file I/O goes through `FileCoordination` (NSFileCoordinator, off the main actor).
-- `Library` = iCloud container `Documents` (NSMetadataQuery), falling back to local Documents when there's no ubiquity container.
-
 ## Account (`Sources/BrickStoreKit/Account`)
 
 - Auth is not a web login: the user pastes a BrickStore *access token* (171 base64url chars, from
   `WebPage.accessManagement`), exchanged at `account.prod.member.bricklink.info/.../verify-and-create-session` for a session
   token sent as `x-bl-session-token` (+ BrickStore's `x-bl-tpa-client-id`). `AccountClient` (actor) disables redirects to spot
   302→`auth/sign-in?`/401, re-signs in once and retries. Token in `KeychainCredentialStore` (iCloud-synced, local fallback).
-- `BrickLinkAccount` (@Observable, owned by `Workspace`): single-flight `Remote<V>` downloads for store, orders, carts, wanted lists;
-  orders merge into a plist cache in Caches. Addresses are fetched on demand (upstream fetched every order's page).
-- Uploads match upstream: XML + page URL (`Upload`) for pasteboard + browser; there is no upload API for the token.
-- Account inventories open as documents: `InventoryID.brickLink(Source)` (store/order/cart/wanted list) → a `.bsx` working copy in
-  `Application Support/BrickStoreKit/BrickLink` + `index.plist` (titles). `Workspace.open/download/discard/saveToLibrary(_:)`;
-  `Workspace.signOut()` deletes them. Re-downloading reloads an open document (drops its undo); `Workspace.refresh(_:)` is what
-  the app calls: the store merges (`Inventory.sync(withStore:)`, `StoreSync.swift`: three-way per field against the difference
-  base, matched by lot id; quantities merge as deltas; same-field conflicts keep local + land in `Inventory.conflicts`, session-only),
-  read-only sources are replaced after saving an edited copy to the library.
-- Fulfillment (`Fulfillment.swift`): `Order.step(isPicked:)` (paid → pick/ship, packed → ship, pending…ready → await
-  payment), `Workspace.fulfillmentQueue()`/`actionableOrderCount`, `updateOrdersReportingNew` (nothing on a first download).
-  `PickProgress` (`workspace.pickProgress`): picked lot positions (order XML order) per order ID in `NSUbiquitousKeyValueStore`
-  (`pick.<id>`, JSON, last write wins, pruned after 120 days); tests/screenshot runs use `DefaultsPickProgressStore`.
-  Order status can't be changed: no known endpoint for the session token, and upstream never POSTs it.
+- `BrickLink.AccountClient` conforms to BrickWorkspace's `AccountService` (`AccountService.swift`); credential = the raw token,
+  kept under Keychain account `access-token`, data in `Application Support/BrickStoreKit` and `Caches/BrickStoreKit` (unchanged
+  paths). Orders keep their XML in `Order.payload` to build lots on demand. The demo token "demo" answers from `DemoAccount.swift`.
+  Uploads, working copies, store sync, fulfillment and pick progress live in BrickWorkspace.
 - Fixtures in `Fixtures/Account` are recorded + scrubbed, with marked synthetic parts (see its README; it lists real-data quirks).
   Live: `BRICKLINK_ACCESS_TOKEN=… swift test --filter LiveAccountTests`.
-
-## Actions and App Intents (`Sources/BrickStoreKit/{Actions,AppIntents}`)
-
-- `WorkspaceActions` (`workspace.actions`, @MainActor) mirrors the upstream MCP tools: catalog query/schema/price guides,
-  list/read/create/open/save inventories, add/edit/remove lots (by row, one undo step, validated first), BrickLink XML
-  import/export, part-out. Inputs are typed (`ItemReference`, `ColorReference`, `LotChanges`); outputs are sparse `Codable`
-  (MCP: encode with `.convertToSnakeCase`). `ActionError` is `CustomLocalizedStringResourceConvertible` for Siri.
-- Deliberate divergences: inventories are addressed by `InventoryID.description` (`library:X.bsx`), not open-document index;
-  listing covers library + recents + BrickLink copies; adding a lot of a colored item type requires a color (upstream silently
-  used "(Not Applicable)"); catalog `year_min`/`year_max` keep upstream's overlap semantics (unlike `ItemQuery`).
-- Intents/entities: `ItemEntity` (`P3001`), `ColorEntity` (BrickLink id), `InventoryEntity` (IndexedEntity; only inventories go
-  to Spotlight, not 212k items), `OrderEntity` (order number; from the account's cached orders). Package = `BrickStoreKitAppIntents`; the app owns `AppShortcutsProvider`, calls
-  `registerForAppIntents()` in `App.init`, shows `Workspace.requestedInventory`, and calls `updateSpotlightIndex()`.
-
-## MCP server (`Sources/BrickStoreKit/MCP`, macOS only)
-
-- `MCPService` (@Observable; the Mac app starts/stops it from Settings) → `MCPHTTPServer` (Network's `NetworkListener`,
-  loopback interface only, Host/Origin checked) → `MCPServer` (JSON-RPC: initialize/ping/tools/list/tools/call, batches)
-  → `MCPTool` list (`MCPTools.swift`), which only calls `WorkspaceActions`. Not the MCP Swift SDK: it has no HTTP listener
-  (needs a web framework + several packages) and we need four methods.
-- Transports as upstream: Streamable HTTP `POST /` (also `/mcp`), legacy SSE `GET /sse` + `POST /message?sessionId=`.
-  Default port 45111. `MCPPermissions` = upstream `Config::McpPermission` groups.
-- Tool names/argument names match upstream. Divergences: inventories by `id` (old `index` = position in `document_list`, or a
-  title, still works); no `document_import_ldraw`; `catalog_query` adds `text`/`limit`; `document_create` adds `name`/`currency_code`;
-  `document_export_bl_xml` returns `xml` without `file_path`. Unknown/disabled tools are JSON-RPC -32602 errors.
 
 ## Conventions
 
 - Tests use Swift Testing.
-- No UI here except App Intents entities/intents (`AppIntentsPackage`), so the host and MCP share them.
-- App Intents and the MCP server call one action layer — never duplicate logic per surface.
+- No UI here. App Intents, MCP and the action layer are BrickWorkspace's.

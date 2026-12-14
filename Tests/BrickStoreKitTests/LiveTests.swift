@@ -57,10 +57,10 @@ struct LiveTests {
         let env = ProcessInfo.processInfo.environment
         let recordDir = env["BRICKLINK_RECORD_DIR"].map { URL(filePath: $0) }
         let client = BrickLink.AccountClient(recorder: recordDir.map(Self.recorder))
-        let account = BrickLinkAccount(credentials: BrickLink.InMemoryCredentialStore(), client: client, orderCacheURL: nil)
+        let account = BrickLinkAccount(service: client, credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil)
         let (db, _) = try await Fixture.catalog.value
         account.catalog = { db }
-        try await account.signIn(accessToken: try #require(env["BRICKLINK_ACCESS_TOKEN"]))
+        try await account.signIn(["accessToken": try #require(env["BRICKLINK_ACCESS_TOKEN"])])
         #expect(account.isAuthenticated)
 
         let store = try await account.updateStore()

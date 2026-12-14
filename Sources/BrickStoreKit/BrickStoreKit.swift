@@ -1,5 +1,4 @@
-@_exported import BrickCore
-@_exported import BrickInventoryTools
+@_exported import BrickWorkspace
 import Foundation
 
 /// Namespace for package-wide constants.

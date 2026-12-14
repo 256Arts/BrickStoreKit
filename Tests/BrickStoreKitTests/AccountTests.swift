@@ -99,7 +99,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         #expect(recorded.countryCode == "CA")
         #expect(recorded.currencyCode == "USD")
         #expect(recorded.paymentCurrencyCode == "CAD")
-        #expect(recorded.paymentType == "PayPal (Onsite)")
+        #expect(recorded.paymentMethod == "PayPal (Onsite)")
         #expect(recorded.grandTotal == 7.16)
         #expect(recorded.shipping == 0)
         #expect(recorded.lotCount == 2)
@@ -121,7 +121,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         #expect(o.otherParty == "brick_fan")
         #expect(o.date == BrickLink.Day(year: 2026, month: 11, day: 20))
         #expect(o.lastUpdated == BrickLink.Day(year: 2026, month: 11, day: 22))
-        #expect(o.paymentLastUpdated == BrickLink.Day(year: 2026, month: 11, day: 21))
+        #expect(o.paymentDate == BrickLink.Day(year: 2026, month: 11, day: 21))
         #expect(o.status == .shipped)
         #expect(o.remarks == "Please pack R&D parts separately")
         #expect(o.countryCode == "DE")
@@ -129,10 +129,10 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         #expect(o.paymentCurrencyCode == "EUR")
         #expect(o.grandTotal == 278.9)
         #expect(o.shipping == 12.5)
-        #expect(o.vatChargeBrickLink == 3.1)
+        #expect(o.vatCollectedByBrickLink == 3.1)
         #expect(o.lotCount == 2)
         #expect(o.itemCount == 1753)
-        #expect(o.cost == 87.6)
+        #expect(o.finalTotal == 87.6)
         #expect(o.address == nil)
 
         let (inventory, report) = try o.inventory(catalog: nil)
@@ -182,7 +182,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         #expect(carts.map(\.sellerID) == [111, 222, 333])
         #expect(carts.map(\.currencyCode) == ["CAD", "USD", "EUR"])
         #expect(carts.map(\.total) == [12.34, 2000.11, 3.5])
-        #expect(carts.map(\.domestic) == [true, false, false])
+        #expect(carts.map(\.isDomestic) == [true, false, false])
         #expect(carts[0].lastUpdated == BrickLink.Day(year: 2026, month: 11, day: 27))
         #expect(carts[0].storeName == "Maple Bricks")
         #expect(carts[0].sellerName == "maple_bricks")
@@ -283,8 +283,8 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
     }
 
     func makeAccount(token: String? = validToken, cache: URL? = nil) -> (BrickLinkAccount, BrickLink.InMemoryCredentialStore) {
-        let credentials = BrickLink.InMemoryCredentialStore(accessToken: token)
-        let account = BrickLinkAccount(credentials: credentials, client: BrickLink.AccountClient(session: HostStub.session),
+        let credentials = BrickLink.InMemoryCredentialStore(credential: token)
+        let account = BrickLinkAccount(service: BrickLink.AccountClient(session: HostStub.session), credentials: credentials,
                                        orderCacheURL: cache)
         return (account, credentials)
     }
@@ -296,13 +296,13 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         serve([:])
         let (account, credentials) = makeAccount(token: nil)
         await account.start()
-        #expect(!account.hasAccessToken)
-        await #expect(throws: BrickLink.AccountError.malformedAccessToken) { try await account.signIn(accessToken: "nope") }
+        #expect(!account.isSignedIn)
+        await #expect(throws: BrickLink.AccountError.malformedCredentials) { try await account.signIn(["accessToken": "nope"]) }
         #expect(sessionRequests().isEmpty)
 
-        try await account.signIn(accessToken: " \(validToken)\n")
-        #expect(credentials.accessToken() == validToken)
-        #expect(account.hasAccessToken)
+        try await account.signIn(["accessToken": " \(validToken)\n"])
+        #expect(credentials.credential() == validToken)
+        #expect(account.isSignedIn)
         #expect(account.isAuthenticated)
         #expect(account.authenticationError == nil)
 
@@ -318,9 +318,9 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
     @Test func rejectedTokenIsNotStored() async throws {
         serve(session: 401, [:])
         let (account, credentials) = makeAccount(token: nil)
-        await #expect(throws: BrickLink.AccountError.self) { try await account.signIn(accessToken: validToken) }
-        #expect(credentials.accessToken() == nil)
-        #expect(!account.hasAccessToken)
+        await #expect(throws: BrickLink.AccountError.self) { try await account.signIn(["accessToken": validToken]) }
+        #expect(credentials.credential() == nil)
+        #expect(!account.isSignedIn)
         #expect(!account.isAuthenticated)
         #expect(account.authenticationError != nil)
     }
@@ -475,7 +475,7 @@ let validToken = String(repeating: "aB3-_", count: 34) + "x"
         try await account.signOut()
         #expect(account.carts.value == nil)
         #expect(account.wantedLists.value == nil)
-        #expect(!account.hasAccessToken)
+        #expect(!account.isSignedIn)
     }
 
     @Test func workingCopies() async throws {
@@ -656,9 +656,9 @@ final class Bounce: Sendable {
     @MainActor @Test func demoAccount() async throws {
         let (db, _) = try await Fixture.catalog.value
         #expect(BrickLink.AccountClient.isWellFormed(accessToken: BrickLink.AccountClient.demoAccessToken))
-        let account = BrickLinkAccount(credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil)
+        let account = BrickLinkAccount(service: BrickLink.AccountClient(), credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil)
         account.catalog = { db }
-        try await account.signIn(accessToken: " demo\n")
+        try await account.signIn(["accessToken": " demo\n"])
         #expect(account.isDemo && account.isAuthenticated)
 
         let store = try await account.updateStore()

@@ -1,31 +1,6 @@
 import Foundation
 
 extension BrickLink {
-    public enum AccountError: Error, Equatable, LocalizedError {
-        /// No access token has been entered.
-        case notSignedIn
-        /// Not a BrickStore access token (171 base64url characters).
-        case malformedAccessToken
-        /// BrickLink rejected the access token, or the session it handed out.
-        case authenticationFailed(String)
-        case http(Int)
-        /// BrickLink answered with something we can't parse (often an HTML error page).
-        case invalidResponse(String)
-        /// The order, cart or wanted list isn't in the account (any more).
-        case notFound(String)
-
-        public var errorDescription: String? {
-            switch self {
-            case .notSignedIn: String(localized: "Not signed in to BrickLink.")
-            case .malformedAccessToken: String(localized: "This is not a valid BrickLink access token.")
-            case let .authenticationFailed(reason): String(localized: "BrickLink sign-in failed: \(reason)")
-            case let .http(code): "HTTP \(code) (\(HTTPURLResponse.localizedString(forStatusCode: code)))"
-            case let .invalidResponse(reason): String(localized: "Unexpected response from BrickLink: \(reason)")
-            case let .notFound(name): String(localized: "\(name) is no longer in your BrickLink account.")
-            }
-        }
-    }
-
     /// Authenticated access to bricklink.com (`Core::retrieveAuthenticated`).
     ///
     /// BrickLink issues BrickStore an *access token* (bricklink.com/v3/brickstore-access-management.page,

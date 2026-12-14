@@ -275,3 +275,22 @@ let fixtureChangelogID: UInt32 = 464_939
         #expect(lots.inventoryRequestXML() == "<INVENTORY><ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>3001</ITEMID><COLOR>5</COLOR><QTY>100</QTY></ITEM><ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>3020</ITEMID><COLOR>7</COLOR><QTY>8</QTY><EXTRA>Y</EXTRA></ITEM></INVENTORY>")
     }
 }
+
+/// A fresh folder per test, removed afterwards.
+final class TemporaryFolder {
+    let url = FileManager.default.temporaryDirectory.appending(path: "BrickStoreKitTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    init() throws { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    deinit { try? FileManager.default.removeItem(at: url) }
+}
+
+/// A workspace without a catalog (it can't be downloaded), over a temporary library.
+@MainActor
+func makeOfflineWorkspace(_ folder: TemporaryFolder) -> Workspace {
+    let defaults = UserDefaults(suiteName: "BrickStoreKitTests-\(UUID().uuidString)")!
+    return Workspace(catalog: CatalogStore(source: BrickStoreCatalogSource(remote: URL(string: "https://invalid.invalid/db")!), directory: folder.url.appending(path: "DB")),
+                     library: Library(folderURL: folder.url.appending(path: "Library")),
+                     recents: RecentFiles(defaults: defaults),
+                     account: BrickLinkAccount(service: BrickLink.AccountClient(), credentials: BrickLink.InMemoryCredentialStore(), orderCacheURL: nil),
+                     pickProgress: PickProgress(store: DefaultsPickProgressStore(defaults: defaults)),
+                     brickLinkFolderURL: folder.url.appending(path: "BrickLink"))
+}
